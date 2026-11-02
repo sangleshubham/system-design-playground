@@ -8,6 +8,9 @@ rule-based five-dimension score (Missions, Flow, Topology, Efficiency, Resilienc
 Acts with sequential unlocking, autosave/resume with a home view, and a free-form
 sandbox.
 
+# Demo
+https://github.com/user-attachments/assets/eac73b20-f03a-4ce6-b08a-dbf3fdb52a19
+
 - **Frontend**: Angular 20 (standalone components, Signals), `@foblex/flow` canvas
 - **Backend**: Express 5 + `better-sqlite3` + `zod`, deterministic scoring rule engine
 - **Content**: JSON seeds (components, acts, levels) validated at startup
