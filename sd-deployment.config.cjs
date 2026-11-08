@@ -3,6 +3,10 @@ module.exports = {
   apps: [{
     name: 'sd-playground',
     script: 'backend/dist/server.js',
+    // Match the Node 22 ABI used by better-sqlite3; never resolve via the default node.
+    interpreter: '/home/mrsilent/.nvm/versions/node/v22.21.1/bin/node',
+    // Load persistent backend settings when PM2 starts the server directly.
+    node_args: ['--env-file-if-exists=backend/.env'],
     env: {
       NODE_ENV: 'production',
       PORT: 3000,
