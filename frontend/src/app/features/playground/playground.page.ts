@@ -70,7 +70,7 @@ export class PlaygroundPage {
   private levelId = '';
   /** The last `updatedAt` we know the server holds — the optimistic-concurrency base (R6). */
   private lastUpdatedAt: string | null = null;
-  private readonly autosave: AutosaveHandle = createAutosave(
+  protected readonly autosave: AutosaveHandle = createAutosave(
     this.store,
     () => this.persistDesign(this.lastUpdatedAt ?? undefined),
     { onConflict: (current) => this.handleConflict(current) },
@@ -109,9 +109,9 @@ export class PlaygroundPage {
       .subscribe({
         next: (payload) => {
           // Re-baseline autosave so hydrating the saved design doesn't look like an edit.
-          this.autosave.prime();
           this.store.hydrate(payload, payload.design);
           this.lastUpdatedAt = payload.design?.updatedAt ?? null;
+          this.autosave.prime();
           this.status.set('ready');
           this.loadBest(id);
           this.loadAiAvailability(id);
@@ -143,9 +143,9 @@ export class PlaygroundPage {
     this.aiReviewOpen.set(false);
     const choice = await this.conflictDialog.open();
     if (choice === 'reload') {
-      this.autosave.prime();
       this.store.hydrate(this.store.level(), current);
       this.lastUpdatedAt = current.updatedAt;
+      this.autosave.prime();
     } else if (choice === 'overwrite') {
       try {
         await firstValueFrom(this.persistDesign(current.updatedAt));

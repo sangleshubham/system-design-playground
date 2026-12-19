@@ -12,6 +12,10 @@ import {
   inject,
   signal,
   viewChild,
+  viewChildren,
+  afterNextRender,
+  Injector,
+  output,
 } from '@angular/core';
 import {
   FCanvasComponent,
@@ -91,6 +95,9 @@ export class CanvasComponent {
   private readonly hostEl: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly zone = inject(NgZone);
 
+  readonly saveRequested = output<void>();
+  private readonly injector = inject(Injector);
+  private readonly stickies = viewChildren(StickyNoteComponent);
   private readonly canvasCmp = viewChild(FCanvasComponent);
   private readonly flow = viewChild(FFlowComponent);
   private readonly zoom = viewChild(FZoomDirective);
@@ -204,6 +211,10 @@ export class CanvasComponent {
 
   constructor() {
     effect(() => {
+      const anchor = this.groupAnchor();
+      if (anchor && (this.locked() || !this.isNodeSelected(anchor) || this.pending())) {
+        this.groupAnchor.set(null);
+      }
       const port = this.pending();
       if (port && (this.locked() || !this.nodes().some((n) => n.id === port.id))) {
         this.pending.set(null);
@@ -242,8 +253,21 @@ export class CanvasComponent {
       this.portrait(),
     );
     if (componentId) this.store.addNodeFromPalette(componentId, position);
-    else this.store.addStickyNote(position);
+    else this.addStickyNote(position);
     if (fit) requestAnimationFrame(() => this.fitToView());
+  }
+
+  private addStickyNote(position: { x: number; y: number }): void {
+    const id = this.store.addStickyNote(position);
+    afterNextRender(
+      () =>
+        this.stickies()
+          .find((item) => item.note().id === id)
+          ?.startEdit(),
+      {
+        injector: this.injector,
+      },
+    );
   }
 
   startTrace(): void {
@@ -280,7 +304,7 @@ export class CanvasComponent {
     const data = event.data as PaletteDrop | undefined;
     const pos = event.dropPosition ?? { x: event.externalItemRect.x, y: event.externalItemRect.y };
     if (data?.note) {
-      this.store.addStickyNote(pos);
+      this.addStickyNote(pos);
     } else if (data?.componentId) {
       this.store.addNodeFromPalette(data.componentId, pos);
     }
@@ -295,24 +319,92 @@ export class CanvasComponent {
   }
 
   onMoveNodes(event: FMoveNodesEvent): void {
-    const nodeIds = new Set(this.nodes().map((n) => n.id));
-    const stickyIds = new Set(this.stickyNotes().map((n) => n.id));
-    const nodeMoves = event.nodes
-      .filter((m) => nodeIds.has(m.id))
-      .map((m) => ({ id: m.id, x: m.position.x, y: m.position.y }));
-    if (nodeMoves.length) this.store.moveNodes(nodeMoves);
-    for (const m of event.nodes) {
-      if (stickyIds.has(m.id)) this.store.moveStickyNote(m.id, m.position.x, m.position.y);
+    this.store.moveNodes(event.nodes.map((m) => ({ id: m.id, x: m.position.x, y: m.position.y })));
+  }
+
+  /** Offset dimensions are in canvas units even when the viewport is zoomed. */
+  itemSizes(): Map<string, { width: number; height: number }> {
+    const sizes = new Map<string, { width: number; height: number }>();
+    const hosts = this.hostEl.nativeElement.querySelectorAll<HTMLElement>(
+      '.node-host[data-node-id]',
+    );
+    for (const el of Array.from(hosts)) {
+      sizes.set(el.dataset['nodeId']!, { width: el.offsetWidth, height: el.offsetHeight });
+    }
+    return sizes;
+  }
+
+  readonly multiSelect = (event: MouseEvent | TouchEvent) =>
+    event.ctrlKey || event.metaKey || event.shiftKey;
+
+  /** A single selection lets touch users pick a partner without a modifier key. */
+  readonly groupAnchor = signal<string | null>(null);
+
+  group(): void {
+    if (this.locked()) return;
+    if (this.store.canGroup()) {
+      this.store.groupSelection();
+    } else if (this.store.canPickGroupPartner()) {
+      this.pending.set(null);
+      this.groupAnchor.set(this.groupAnchor() ? null : this.store.selection().nodes[0]);
     }
   }
 
+  ungroup(): void {
+    if (!this.store.canUngroup()) return;
+    this.store.ungroupSelection();
+    this.clearAllSelection();
+  }
+
+  private togglingGroup = false;
+
+  /** Select before Foblex snapshots the drag participants, even on the first drag. */
+  prepareGroupDrag(event: PointerEvent, id: string): void {
+    this.togglingGroup = this.multiSelect(event) && this.isNodeSelected(id);
+    if (this.locked() || this.multiSelect(event) || this.groupAnchor() || this.isNodeSelected(id))
+      return;
+    if ((event.target as Element).closest('button, textarea, input')) return;
+    this.syncSelectionToFlow([id]);
+  }
+
   onSelectionChange(event: FSelectionChangeEvent): void {
-    this.store.setSelection({ nodes: event.nodeIds, edges: event.connectionIds });
+    const anchor = this.groupAnchor();
+    if (anchor) {
+      this.groupAnchor.set(null);
+      if (event.nodeIds.length && this.isNodeSelected(anchor)) {
+        this.syncSelectionToFlow([anchor, ...event.nodeIds]);
+        this.store.groupSelection();
+        return;
+      }
+    }
+    this.store.setSelection(
+      { nodes: event.nodeIds, edges: event.connectionIds },
+      this.togglingGroup,
+    );
+    this.togglingGroup = false;
+    const { nodes, edges } = this.store.selection();
+    if (nodes.length !== event.nodeIds.length) this.flow()?.select(nodes, edges, false);
   }
 
   @HostListener('document:keydown', ['$event'])
   onKeydown(event: KeyboardEvent): void {
+    // Explicit save also applies inside the editors, whose drafts commit synchronously on blur.
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === 's'
+    ) {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (event.target instanceof HTMLElement && event.target.matches('[data-design-field]')) {
+        event.target.blur();
+      }
+      this.saveRequested.emit();
+      return;
+    }
     if (event.key === 'Escape') {
+      this.groupAnchor.set(null);
       this.pending.set(null);
       this.tracing.set(null);
     }
@@ -516,6 +608,12 @@ export class CanvasComponent {
       case 'paste':
         this.paste();
         break;
+      case 'group':
+        this.group();
+        break;
+      case 'ungroup':
+        this.ungroup();
+        break;
       case 'duplicate':
         this.duplicate();
         break;
@@ -600,6 +698,18 @@ export class CanvasComponent {
         combo: { keys: ['d'], mod: true },
         isApplicable: () => this.hasSelection(),
         action: () => this.duplicate(),
+      },
+      {
+        id: 'group',
+        combo: { keys: ['g'], mod: true, shift: false },
+        isApplicable: () => this.store.canGroup() || this.store.canPickGroupPartner(),
+        action: () => this.group(),
+      },
+      {
+        id: 'ungroup',
+        combo: { keys: ['g'], mod: true, shift: true },
+        isApplicable: () => this.store.canUngroup(),
+        action: () => this.ungroup(),
       },
       // Arrow nudges (US3): plain = NUDGE_STEP, Shift = coarse (× NUDGE_COARSE_FACTOR). Only
       // applicable — and only preventDefault (blocking page scroll) — with a live selection, so
@@ -709,7 +819,7 @@ export class CanvasComponent {
    */
   syncSelectionToFlow(nodeIds: string[], edgeIds: string[] = []): void {
     this.store.setSelection({ nodes: nodeIds, edges: edgeIds });
-    this.flow()?.select(nodeIds, edgeIds, false);
+    this.flow()?.select(this.store.selection().nodes, edgeIds, false);
   }
 
   /** Clear the selection everywhere: store signal + Foblex (synchronous, emits nothing). */

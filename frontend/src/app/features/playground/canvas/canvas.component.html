@@ -1,6 +1,7 @@
 <f-flow
   fDraggable
   [fDraggableDisabled]="locked()"
+  [fMultiSelectTrigger]="multiSelect"
   (fNodesRendered)="restoreViewport()"
   (fCreateNode)="onCreateNode($event)"
   (fCreateConnection)="onCreateConnection($event)"
@@ -31,6 +32,8 @@
         [fNodeDraggingDisabled]="locked()"
         class="node-host"
         [class.selected]="isNodeSelected(node.id)"
+        [attr.data-group-id]="node.groupId"
+        (pointerdown)="node.groupId && prepareGroupDrag($event, node.id)"
         [class.highlight]="pending()?.id === node.id || activeIds().has(node.id)"
         [class.faded]="step() && !activeIds().has(node.id)"
         [attr.tabindex]="pending() ? 0 : null"
@@ -62,6 +65,8 @@
         [fNodeDraggingDisabled]="locked()"
         class="node-host"
         [class.selected]="isNodeSelected(note.id)"
+        [attr.data-group-id]="note.groupId"
+        (pointerdown)="note.groupId && prepareGroupDrag($event, note.id)"
         (contextmenu)="onItemContextMenu($event, note.id)"
       >
         <app-sticky-note [note]="note" (textChange)="store.updateStickyNote(note.id, $event)" />
@@ -140,7 +145,14 @@
   </button>
 }
 
-@if (pending()) {
+@if (groupAnchor()) {
+  <div class="tip" role="status">
+    Pick another component or note to group
+    <button type="button" (click)="groupAnchor.set(null)" aria-label="Cancel grouping">
+      <app-icon name="close" />
+    </button>
+  </div>
+} @else if (pending()) {
   <div class="tip" role="status">
     Pick the {{ pending()?.side === 'out' ? 'destination' : 'source' }} component
     <button type="button" (click)="pending.set(null)" aria-label="Cancel connection">

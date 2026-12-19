@@ -58,9 +58,13 @@ summary:hover {
   gap: 10px;
   white-space: nowrap;
 }
-.brand app-icon {
-  color: var(--accent);
-  font-size: 32px;
+.brand .logo {
+  width: 32px;
+  height: 32px;
+  display: block;
+  flex: none;
+  border-radius: 7px;
+  object-fit: contain;
 }
 nav {
   display: flex;
@@ -155,8 +159,9 @@ section button:hover {
     font-size: 16px;
     gap: 6px;
   }
-  .brand app-icon {
-    font-size: 26px;
+  .brand .logo {
+    width: 26px;
+    height: 26px;
   }
   .workspace-stub {
     display: none;

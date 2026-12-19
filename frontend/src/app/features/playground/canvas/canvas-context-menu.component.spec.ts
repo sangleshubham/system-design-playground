@@ -1,12 +1,24 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { OverlayContainer } from '@angular/cdk/overlay';
-import { CanvasContextMenuComponent, type ContextMenuAction } from './canvas-context-menu.component';
+import {
+  CanvasContextMenuComponent,
+  type ContextMenuAction,
+} from './canvas-context-menu.component';
 import { PlaygroundStore } from '../state/playground.store';
 import type { Component as Comp } from '../../../core/models';
 
 const components: Comp[] = [
-  { id: 'client', name: 'Client', tech: 'Browser', category: 'user', description: '', costPerHr: 0, latencyMs: 0, icon: 'user' },
+  {
+    id: 'client',
+    name: 'Client',
+    tech: 'Browser',
+    category: 'user',
+    description: '',
+    costPerHr: 0,
+    latencyMs: 0,
+    icon: 'user',
+  },
 ];
 
 describe('CanvasContextMenuComponent', () => {
@@ -32,12 +44,25 @@ describe('CanvasContextMenuComponent', () => {
     return fixture;
   }
 
-  const buttons = () => Array.from(container.querySelectorAll<HTMLButtonElement>('.ctx-menu button'));
+  const buttons = () =>
+    Array.from(container.querySelectorAll<HTMLButtonElement>('.ctx-menu button'));
   const labels = () => buttons().map((b) => b.querySelector('.label')!.textContent!.trim());
 
   it('selection zone renders Copy, Duplicate, Delete', () => {
     openMenu('selection');
     expect(labels()).toEqual(['Copy', 'Duplicate', 'Delete']);
+  });
+
+  it('offers Group for a mixed selection and Ungroup once grouped', () => {
+    store.addNodeFromPalette('client', { x: 0, y: 0 });
+    store.addStickyNote({ x: 0, y: 120 });
+    store.selectAllElements();
+    const fixture = openMenu('selection');
+    expect(labels()).toContain('Group');
+    store.groupSelection();
+    fixture.detectChanges();
+    expect(labels()).not.toContain('Group');
+    expect(labels()).toContain('Ungroup');
   });
 
   it('canvas zone renders Paste, Select All', () => {

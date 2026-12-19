@@ -21,6 +21,19 @@ describe('Autosaver (debounce + flush)', () => {
     expect(a.status()).toBe('saved');
   });
 
+  it('forces a clean write and queues the next explicit save behind it', () => {
+    const first = new Subject<void>();
+    const save = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(of({}));
+    const a = new Autosaver(save);
+    a.forceSave();
+    expect(a.status()).toBe('saving');
+    a.forceSave();
+    expect(save).toHaveBeenCalledTimes(1);
+    first.next();
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(a.status()).toBe('saved');
+  });
+
   it('does nothing while idle', () => {
     const save = vi.fn(() => of({ updatedAt: 'x' }));
     const a = new Autosaver(save, 2000);

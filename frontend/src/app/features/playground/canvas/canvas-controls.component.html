@@ -47,6 +47,19 @@
   </button>
   <button
     type="button"
+    (click)="showUngroup() ? canvas().ungroup() : canvas().group()"
+    [disabled]="!store.canGroup() && !store.canUngroup() && !store.canPickGroupPartner()"
+    [title]="
+      showUngroup()
+        ? 'Ungroup (' + ungroupHint + ')'
+        : 'Group (' + groupHint + ') · Shift-click to select multiple items'
+    "
+    [attr.aria-label]="showUngroup() ? 'Ungroup' : 'Group'"
+  >
+    <app-icon [name]="showUngroup() ? 'ungroup' : 'group'" />
+  </button>
+  <button
+    type="button"
     (click)="deleteSelection()"
     [disabled]="!hasSelection() || store.locked()"
     title="Delete selection ({{ deleteHint }})"

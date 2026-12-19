@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { FocusNoteDirective } from './focus-note.directive.js';
 import { FFlowModule } from '@foblex/flow';
 import { AppIcon } from '../../../shared/app-icon.component.js';
 import { COMPONENT_ICONS, componentIconName } from '../../../shared/component-icon.registry.js';
@@ -26,7 +27,7 @@ import type { Component as CatalogComponent, DesignNode } from '../../../core/mo
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [{ provide: SERVICE_ICONS, useValue: COMPONENT_ICONS }],
-  imports: [FFlowModule, AppIcon],
+  imports: [FocusNoteDirective, FFlowModule, AppIcon],
   template: `
     <button
       type="button"
@@ -46,6 +47,7 @@ import type { Component as CatalogComponent, DesignNode } from '../../../core/mo
         @if (editing()) {
           <input
             #renameInput
+            data-design-field
             fDragBlocker
             class="rename"
             [value]="node().displayName"
@@ -65,6 +67,7 @@ import type { Component as CatalogComponent, DesignNode } from '../../../core/mo
         fDragBlocker
         class="note-btn"
         [class.has-note]="!!node().note"
+        (mousedown)="$event.preventDefault()"
         (click)="toggleNote()"
         title="Note"
         aria-label="Edit note"
@@ -77,6 +80,9 @@ import type { Component as CatalogComponent, DesignNode } from '../../../core/mo
       <div class="note-popover" fDragBlocker>
         <textarea
           #noteArea
+          appFocusNote
+          data-design-field
+          aria-label="Component note"
           [value]="node().note"
           placeholder="Add a note…"
           (blur)="commitNote(noteArea.value)"
@@ -109,6 +115,7 @@ export class DesignNodeComponent {
 
   readonly editing = signal(false);
   readonly noteOpen = signal(false);
+  private readonly noteArea = viewChild<ElementRef<HTMLTextAreaElement>>('noteArea');
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
 
   readonly category = computed(() => this.component()?.category ?? 'services');
@@ -137,10 +144,13 @@ export class DesignNodeComponent {
   }
 
   toggleNote(): void {
-    this.noteOpen.update((v) => !v);
+    const area = this.noteArea()?.nativeElement;
+    if (area) this.commitNote(area.value);
+    else this.noteOpen.set(true);
   }
 
   commitNote(value: string): void {
+    if (!this.noteOpen()) return;
     this.noteOpen.set(false);
     if (value !== this.node().note) {
       this.noteChange.emit(value);

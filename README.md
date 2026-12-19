@@ -20,6 +20,13 @@ groups branches by hop count.
 Design docs live under [`specs/001-system-design-playground/`](specs/001-system-design-playground/)
 (spec, plan, data model, API contract, quickstart).
 
+## Canvas and progress
+
+- Add a sticky note and start typing. Double-click to edit it later. The note button on a component opens its own editor.
+- Shift-click items and choose **Group** or press **Ctrl+G**. On touch screens, select one item, tap **Group**, then tap its partner. **Tidy** and drag preserve the spacing within the group. Use **Ctrl+Shift+G** to ungroup.
+- **Ctrl+S** commits the active editor and sends the current design to the server immediately. Use **Cmd** for these shortcuts on macOS. Conflicts still prompt you to reload or overwrite.
+- **Daily activity** on Home shows 53 weeks in your local time zone. Select a square to see the number of distinct designs edited and checks run that day. Past checks appear immediately. Edit tracking starts with this release.
+
 ## Prerequisites
 
 - Node.js 22 (LTS) + npm

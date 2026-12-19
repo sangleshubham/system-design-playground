@@ -5,7 +5,7 @@
   "title": "News Feed",
   "difficulty": "hard",
   "summary": "Assemble a social home feed at scale by choosing between fan-out-on-write and fan-out-on-read.",
-  "narrative": "A news feed is a fan-out problem in disguise. When someone posts, that post has to surface in the home timeline of every one of their followers. There are two ways to make that happen. Fan-out-on-read assembles a timeline at read time by pulling recent posts from everyone you follow — cheap writes, but expensive, fan-heavy reads. Fan-out-on-write does the opposite: the moment a post is created, it's pushed into each follower's precomputed timeline, so reads are a single cache lookup.\n\nReads dominate a feed by orders of magnitude, so use a hybrid. Fan out on write for normal users: the web tier stores the post, drops a fan-out job on a queue, and returns immediately. Workers read the follow graph and update followers' cached timelines in batches. A celebrity with millions of followers skips that mass fan-out; merge their recent posts from the NoSQL post store at read time instead.\n\nThat shapes the whole design. Posts live in a NoSQL store, follow relationships live in a graph database, and precomputed timelines live in a cache. Cache each reader's followed-celebrity ids with their feed metadata so the web tier can fetch those posts directly from the store and merge and rank them with the cached timeline. After days away a feed may be stale or evicted: use cached follow ids to pull and rank recent posts, rebuilding that metadata through the worker/graph path on a miss. Partition posts and timelines by user, batch fan-out writes, and serve media through a CDN backed by blob storage.",
+  "narrative": "A news feed is a fan-out problem in disguise. When someone posts, that post has to surface in the home timeline of every one of their followers. There are two ways to make that happen. Fan-out-on-read assembles a timeline at read time by pulling recent posts from everyone you follow — cheap writes, but expensive, fan-heavy reads. Fan-out-on-write does the opposite: the moment a post is created, it's pushed into each follower's precomputed timeline, so reads are a single cache lookup.\n\nReads dominate a feed by orders of magnitude, so use a hybrid. Fan out on write for normal users: the web tier stores the post, drops a fan-out job on a queue, and returns immediately. Lambda functions read the follow graph and update followers' cached timelines in batches. A celebrity with millions of followers skips that mass fan-out; merge their recent posts from the NoSQL post store at read time instead.\n\nThat shapes the whole design. Posts live in a NoSQL store, follow relationships live in a graph database, and precomputed timelines live in a cache. Cache each reader's followed-celebrity ids with their feed metadata so the web tier can fetch those posts directly from the store and merge and rank them with the cached timeline. After days away a feed may be stale or evicted: use cached follow ids to pull and rank recent posts, rebuilding that metadata through the worker/graph path on a miss. Partition posts and timelines by user, batch fan-out writes, and serve media through a CDN backed by blob storage.",
   "objectives": ["Fan-out on write vs read", "Async feed generation", "Timeline caching", "Storing the social graph"],
   "specs": {
     "functional": [
@@ -35,7 +35,7 @@
     { "id": "m3", "kind": "connect", "fromComponentId": "load-balancer", "toComponentId": "web-server", "label": "Balance across the Web Server tier" },
     { "id": "m4", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "nosql-database", "label": "Store posts in the NoSQL datastore" },
     { "id": "m5", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "message-queue", "label": "Enqueue a fan-out job on each new post" },
-    { "id": "m6", "kind": "connect", "fromComponentId": "message-queue", "toComponentId": "worker", "label": "Let Workers pull fan-out jobs" },
+    { "id": "m6", "kind": "connect", "fromComponentId": "message-queue", "toComponentId": "worker", "label": "Let Lambda functions pull fan-out jobs" },
     { "id": "m7", "kind": "connect", "fromComponentId": "worker", "toComponentId": "graph-database", "label": "Look up a poster's followers in the Graph Database" },
     { "id": "m8", "kind": "connect", "fromComponentId": "worker", "toComponentId": "cache", "label": "Write each follower's timeline into the Cache" },
     { "id": "m9", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "cache", "label": "Serve the home timeline from the Cache" },
@@ -72,13 +72,13 @@
       "kind": "requires-companion",
       "componentId": "worker",
       "companionComponentId": "message-queue",
-      "message": "Fan-out Workers must pull their jobs from the durable Message Queue."
+      "message": "Fan-out Lambda functions must pull their jobs from the durable Message Queue."
     }
   ],
   "recommendedComponentIds": ["client", "load-balancer", "web-server", "message-queue", "worker", "cache", "nosql-database", "graph-database", "cdn", "blob-storage"],
   "hints": [
     "Reads must be cheap: Client → Load Balancer → Web Server → Cache serves a precomputed timeline. Run at least two Web Servers.",
-    "For normal users, wire Web Server → Message Queue → Worker, then Worker → Graph Database and → Cache for batched fan-out and cached follow ids. Celebrity posts skip mass fan-out.",
+    "For normal users, wire Web Server → Message Queue → Lambda, then Lambda → Graph Database and → Cache for batched fan-out and cached follow ids. Celebrity posts skip mass fan-out.",
     "Connect each Web Server to NoSQL to store posts and pull celebrity posts for merging and ranking. A stale feed after days away falls back to pull + rank using cached follow ids, refreshed via the worker. Add Client → CDN → Blob Storage for media."
   ],
   "sourceUrl": "https://systemdesign.io/question/design-facebooks-news-feed",

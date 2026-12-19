@@ -7,7 +7,7 @@
  * RUN flushes through the same path (`flush()`), so the evaluated design always matches
  * the canvas (contract: RUN scores the saved design).
  */
-import { DestroyRef, type Signal, effect, inject, signal } from '@angular/core';
+import { DestroyRef, type Signal, computed, effect, inject, signal } from '@angular/core';
 import { type Observable, EMPTY, from, of, shareReplay, switchMap, ignoreElements } from 'rxjs';
 import { catchError, finalize, map, tap } from 'rxjs/operators';
 import type { PlaygroundStore } from './playground.store.js';
@@ -23,6 +23,7 @@ export type ConflictHandler = (current: Design) => Promise<void>;
 
 export interface CreateAutosaveOptions {
   debounceMs?: number;
+  name?: Signal<string>;
   onConflict?: ConflictHandler;
 }
 
@@ -31,7 +32,8 @@ export interface AutosaveHandle {
   readonly status: Signal<SaveStatus>;
   /** Persist immediately if there are unsaved changes; completes when the save settles. */
   flush(): Observable<void>;
-  /** Re-baseline: the next graph change from a hydrate is treated as the clean starting point. */
+  forceSave(): void;
+  /** Re-baseline: call after hydrating the graph so it is treated as clean. */
   prime(): void;
 }
 
@@ -58,6 +60,13 @@ export class Autosaver {
     this.status.set('saving');
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush().subscribe(), this.debounceMs);
+  }
+
+  /** Always send the current design, serializing with any outstanding write. */
+  forceSave(): void {
+    if (this.paused) return;
+    this.dirty = true;
+    this.flush().subscribe();
   }
 
   /** Save now if dirty; returns an observable that completes when the save settles. */
@@ -131,18 +140,21 @@ export function createAutosave(
     options.onConflict,
   );
   const destroyRef = inject(DestroyRef);
-  let primed = false;
+  // A shortcut can blur an editor and save before Angular runs the effect. Track the
+  // signal snapshot so that same edit does not schedule another write two seconds later.
+  const revision = computed(() => [
+    store.nodes(),
+    store.edges(),
+    store.stickyNotes(),
+    store.revealedHintCount(),
+    options.name?.(),
+  ]);
+  let observed = revision();
 
   const ref = effect(() => {
-    // Track every persisted graph signal.
-    store.nodes();
-    store.edges();
-    store.stickyNotes();
-    store.revealedHintCount();
-    if (!primed) {
-      primed = true; // first run (and each post-hydrate run after prime()) is the baseline
-      return;
-    }
+    const current = revision();
+    if (current === observed) return;
+    observed = current;
     autosaver.notifyDirty();
   });
 
@@ -161,8 +173,12 @@ export function createAutosave(
   return {
     status: autosaver.status,
     flush: () => autosaver.flush(),
+    forceSave: () => {
+      observed = revision();
+      autosaver.forceSave();
+    },
     prime: () => {
-      primed = false;
+      observed = revision();
     },
   };
 }

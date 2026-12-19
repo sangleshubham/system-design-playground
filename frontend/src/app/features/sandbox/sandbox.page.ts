@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { catchError, firstValueFrom, of, switchMap, tap, type Observable } from 'rxjs';
+import { firstValueFrom, of, switchMap, tap, type Observable } from 'rxjs';
 import { PlaygroundStore } from '../playground/state/playground.store.js';
 import { createAutosave, type AutosaveHandle } from '../playground/state/autosave.js';
 import { PaletteComponent } from '../playground/palette/palette.component.js';
@@ -55,10 +55,10 @@ export class SandboxPage {
   private designId = '';
   /** The last `updatedAt` we know the server holds — the optimistic-concurrency base (R6). */
   private lastUpdatedAt: string | null = null;
-  private readonly autosave: AutosaveHandle = createAutosave(
+  protected readonly autosave: AutosaveHandle = createAutosave(
     this.store,
     () => this.persistSandbox(this.lastUpdatedAt ?? undefined),
-    { onConflict: (current) => this.handleConflict(current) },
+    { name: this.name, onConflict: (current) => this.handleConflict(current) },
   );
   readonly saveStatus = this.autosave.status;
 
@@ -88,10 +88,10 @@ export class SandboxPage {
       )
       .subscribe({
         next: (design) => {
-          this.autosave.prime();
           this.store.hydrate(null, design);
           this.name.set(design.name ?? 'Untitled design');
           this.lastUpdatedAt = design.updatedAt;
+          this.autosave.prime();
           this.status.set('ready');
         },
         error: (err: unknown) => {
@@ -110,23 +110,11 @@ export class SandboxPage {
     this.editingName.set(false);
     const next = value.trim();
     if (!next || next === this.name()) return;
+    // The name shares the graph's save queue and optimistic-concurrency base.
     this.name.set(next);
-    // Persist the rename alongside the current graph (contract: PUT carries the full graph),
-    // on the same concurrency base as autosave; a conflict raises the shared dialog.
-    this.persistSandbox(this.lastUpdatedAt ?? undefined, next)
-      .pipe(
-        catchError((err: unknown) => {
-          if (err instanceof StaleWriteError) void this.handleConflict(err.current);
-          return of<{ updatedAt: string } | undefined>(undefined);
-        }),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe();
   }
 
-  /** Save the sandbox graph (and optional rename) on the given concurrency base, adopting the
-   *  fresh updatedAt on 200. */
-  private persistSandbox(base?: string, name?: string): Observable<{ updatedAt: string }> {
+  private persistSandbox(base?: string): Observable<{ updatedAt: string }> {
     return this.sandboxApi
       .update(
         this.designId,
@@ -134,7 +122,7 @@ export class SandboxPage {
           nodes: this.store.nodes(),
           edges: this.store.edges(),
           notes: this.store.stickyNotes(),
-          ...(name !== undefined ? { name } : {}),
+          name: this.name(),
         },
         base,
       )
@@ -149,10 +137,10 @@ export class SandboxPage {
   private async handleConflict(current: Design): Promise<void> {
     const choice = await this.conflictDialog.open();
     if (choice === 'reload') {
-      this.autosave.prime();
       this.store.hydrate(null, current);
       this.name.set(current.name ?? 'Untitled design');
       this.lastUpdatedAt = current.updatedAt;
+      this.autosave.prime();
     } else if (choice === 'overwrite') {
       try {
         await firstValueFrom(this.persistSandbox(current.updatedAt));

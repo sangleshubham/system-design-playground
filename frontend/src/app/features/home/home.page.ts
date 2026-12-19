@@ -14,6 +14,7 @@ import { ContentApi } from '../../core/api/content.api';
 import { DifficultyBadge } from '../../shared/difficulty-badge.component';
 import { LevelCardComponent } from '../lab-map/level-card.component';
 import type { MapLevelCard } from '../../core/models';
+import { ActivityCalendar } from './activity-calendar.component';
 import type { HomeView } from '../../core/models.js';
 
 /**
@@ -25,7 +26,7 @@ import type { HomeView } from '../../core/models.js';
   selector: 'app-home-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, AppIcon, DifficultyBadge, LevelCardComponent],
+  imports: [RouterLink, AppIcon, DifficultyBadge, LevelCardComponent, ActivityCalendar],
   templateUrl: './home.page.html',
   styleUrl: './home.page.scss',
 })

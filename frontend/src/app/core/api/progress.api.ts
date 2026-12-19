@@ -8,6 +8,7 @@ export class ProgressApi {
   private readonly http = inject(HttpClient);
 
   getProgress(): Observable<HomeView> {
-    return this.http.get<HomeView>('/api/v1/progress');
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return this.http.get<HomeView>('/api/v1/progress', { params: { timeZone } });
   }
 }

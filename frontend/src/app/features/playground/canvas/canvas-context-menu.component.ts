@@ -17,7 +17,8 @@ export type ContextMenuZone = 'selection' | 'canvas';
  * The action a chosen entry emits. The canvas host maps each to the SAME store/flow calls the
  * keyboard router uses, so a menu entry and its shortcut are guaranteed identical (FR-019).
  */
-export type ContextMenuAction = 'copy' | 'paste' | 'duplicate' | 'delete' | 'selectAll';
+export type ContextMenuAction =
+  'copy' | 'paste' | 'duplicate' | 'group' | 'ungroup' | 'delete' | 'selectAll';
 
 /**
  * Right-click canvas menu (US4; contract ui-components §1, research R4). A CDK-overlay popup
@@ -67,6 +68,28 @@ export type ContextMenuAction = 'copy' | 'paste' | 'duplicate' | 'delete' | 'sel
             <span class="label">Duplicate</span>
             <span class="shortcut" aria-hidden="true">{{ hints.duplicate }}</span>
           </button>
+          @if (store.canGroup() || store.canPickGroupPartner()) {
+            <button
+              type="button"
+              role="menuitem"
+              aria-keyshortcuts="{{ ariaShortcuts.group }}"
+              (click)="choose('group')"
+            >
+              <span class="label">Group</span>
+              <span class="shortcut" aria-hidden="true">{{ hints.group }}</span>
+            </button>
+          }
+          @if (store.canUngroup()) {
+            <button
+              type="button"
+              role="menuitem"
+              aria-keyshortcuts="{{ ariaShortcuts.ungroup }}"
+              (click)="choose('ungroup')"
+            >
+              <span class="label">Ungroup</span>
+              <span class="shortcut" aria-hidden="true">{{ hints.ungroup }}</span>
+            </button>
+          }
           <button
             type="button"
             role="menuitem"
@@ -165,6 +188,8 @@ export class CanvasContextMenuComponent {
 
   /** Visible, platform-correct shortcut hints per entry (discoverability, Principle II). */
   readonly hints = {
+    group: `${this.mod}G`,
+    ungroup: this.isMac ? '⌘⇧G' : 'Ctrl+Shift+G',
     copy: `${this.mod}C`,
     duplicate: `${this.mod}D`,
     delete: this.isMac ? '⌫' : 'Del',
@@ -174,6 +199,8 @@ export class CanvasContextMenuComponent {
 
   /** Screen-reader shortcut announcements (WAI-ARIA `aria-keyshortcuts` grammar). */
   readonly ariaShortcuts = {
+    group: this.isMac ? 'Meta+G' : 'Control+G',
+    ungroup: this.isMac ? 'Meta+Shift+G' : 'Control+Shift+G',
     copy: this.isMac ? 'Meta+C' : 'Control+C',
     duplicate: this.isMac ? 'Meta+D' : 'Control+D',
     delete: 'Delete',

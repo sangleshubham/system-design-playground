@@ -5,13 +5,13 @@
   "title": "Distributed Message Queue",
   "difficulty": "hard",
   "summary": "Build a durable distributed queue with competing consumers, redelivery and isolated poison messages.",
-  "narrative": "The Client here is the producer service, and Workers are the consumers. Build an SQS/RabbitMQ-like service with send, receive and ack/delete operations. A received message is hidden by a visibility timeout, then becomes eligible for redelivery if the consumer fails to acknowledge it. Competing consumers share the work: one consumer handles a delivery at a time, but at-least-once delivery means retries can produce duplicates, so consumers must make side effects idempotent.\n\nRoute producers through a Load Balancer to Message Queue broker nodes. Shard queues across the broker fleet and replicate each queue as a quorum queue, acknowledging a send only after durable replication. Broker redundancy and per-queue replication are distinct: a production quorum normally uses an odd replica set such as three members to retain a majority after one failure. Use ZooKeeper/etcd as the membership, queue-leadership and metadata control plane; producers learn queue behavior through brokers rather than contacting that coordinator.\n\nRun multiple consumers and move a message to a Dead Letter Queue after N unsuccessful attempts, preserving failure details for inspection and controlled redrive. Track queue depth, oldest-message age and redelivery rates with optional Monitoring. A queue distributes a message among competing consumers; pub/sub gives each subscription a copy. An optional Pub/Sub fan-out exchange can route copies into separate subscriber queues hosted on the brokers, with competing Workers inside each queue. Producers never invoke Workers directly.",
+  "narrative": "The Client here is the producer service, and Lambda functions are the consumers. Build an SQS/RabbitMQ-like service with send, receive and ack/delete operations. A received message is hidden by a visibility timeout, then becomes eligible for redelivery if the consumer fails to acknowledge it. Competing consumers share the work: one consumer handles a delivery at a time, but at-least-once delivery means retries can produce duplicates, so consumers must make side effects idempotent.\n\nRoute producers through a Load Balancer to Message Queue broker nodes. Shard queues across the broker fleet and replicate each queue as a quorum queue, acknowledging a send only after durable replication. Broker redundancy and per-queue replication are distinct: a production quorum normally uses an odd replica set such as three members to retain a majority after one failure. Use ZooKeeper/etcd as the membership, queue-leadership and metadata control plane; producers learn queue behavior through brokers rather than contacting that coordinator.\n\nRun multiple consumers and move a message to a Dead Letter Queue after N unsuccessful attempts, preserving failure details for inspection and controlled redrive. Track queue depth, oldest-message age and redelivery rates with optional Monitoring. A queue distributes a message among competing consumers; pub/sub gives each subscription a copy. An optional Pub/Sub fan-out exchange can route copies into separate subscriber queues hosted on the brokers, with competing Lambda functions inside each queue. Producers never invoke Lambda functions directly.",
   "objectives": ["At-least-once delivery", "Competing consumers", "Sharding & quorum replication", "Visibility timeout & DLQ"],
   "specs": {
     "functional": [
       "Send messages, receive them with a visibility timeout, and ack/delete successful deliveries",
       "Shard queues across brokers and replicate each queue before acknowledging durable sends",
-      "Distribute deliveries among competing Workers and retry unacknowledged messages",
+      "Distribute deliveries among competing Lambda functions and retry unacknowledged messages",
       "Move poison messages to a Dead Letter Queue after N unsuccessful attempts",
       "Maintain broker membership, queue leadership and metadata through ZooKeeper/etcd"
     ],
@@ -22,7 +22,7 @@
     ],
     "constraints": [
       "Producer-to-consumer paths must pass through a Message Queue",
-      "Producers must not call Workers or ZooKeeper/etcd directly",
+      "Producers must not call Lambda functions or ZooKeeper/etcd directly",
       "Keep coordination metadata separate from message payloads"
     ],
     "budgetPerHr": 4.0,
@@ -39,7 +39,7 @@
     { "id": "m1", "kind": "add", "componentId": "client", "label": "Add a Client producer" },
     { "id": "m2", "kind": "connect", "fromComponentId": "client", "toComponentId": "load-balancer", "label": "Route producers through the Load Balancer" },
     { "id": "m3", "kind": "connect", "fromComponentId": "load-balancer", "toComponentId": "message-queue", "label": "Balance sends across queue brokers" },
-    { "id": "m4", "kind": "connect", "fromComponentId": "message-queue", "toComponentId": "worker", "label": "Dispatch deliveries to competing Workers" },
+    { "id": "m4", "kind": "connect", "fromComponentId": "message-queue", "toComponentId": "worker", "label": "Dispatch deliveries to competing Lambda functions" },
     { "id": "m5", "kind": "connect", "fromComponentId": "message-queue", "toComponentId": "dead-letter-queue", "label": "Isolate failed messages in a Dead Letter Queue" },
     { "id": "m6", "kind": "connect", "fromComponentId": "message-queue", "toComponentId": "zookeeper-etcd", "label": "Coordinate broker membership and queue leadership" },
     { "id": "m7", "kind": "connect", "fromComponentId": "load-balancer", "toComponentId": "pub-sub", "label": "Route fan-out sends to Pub/Sub", "bonus": true },
@@ -76,7 +76,7 @@
     {
       "kind": "no-spof",
       "componentId": "worker",
-      "message": "Run at least two Workers so consumption can continue when one fails."
+      "message": "Run at least two Lambda functions so consumption can continue when one fails."
     },
     {
       "kind": "requires-companion",
@@ -93,9 +93,9 @@
   ],
   "recommendedComponentIds": ["client", "load-balancer", "message-queue", "worker", "dead-letter-queue", "zookeeper-etcd", "pub-sub", "monitoring"],
   "hints": [
-    "Start with Client → Load Balancer → Message Queue → Worker. The Client produces messages and the Worker consumes them; the queue owns visibility timeout and acknowledgement state.",
+    "Start with Client → Load Balancer → Message Queue → Lambda. The Client produces messages and the Lambda consumes them; the queue owns visibility timeout and acknowledgement state.",
     "Connect Message Queue → Dead Letter Queue for messages that exhaust retries and → ZooKeeper/etcd for membership and leadership. Keep both the coordinator and consumers behind brokers.",
-    "Use two Message Queues and two Workers: balance to both brokers and connect each broker to both Workers, the DLQ and ZooKeeper/etcd. Add Load Balancer → Pub/Sub → both brokers for fan-out and connect both brokers to Monitoring."
+    "Use two Message Queues and two Lambda functions: balance to both brokers and connect each broker to both Lambda functions, the DLQ and ZooKeeper/etcd. Add Load Balancer → Pub/Sub → both brokers for fan-out and connect both brokers to Monitoring."
   ],
   "sourceUrl": "https://systemdesign.io/question/design-a-distributed-queue-like-rabbitmq",
   "tips": [

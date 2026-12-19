@@ -20,6 +20,18 @@ interface ProgressRow {
 export class ProgressRepo {
   constructor(private readonly db: Database) {}
 
+  /** Only timestamps and design IDs are needed here, never the saved graph or attempt payload. */
+  activitySince(workspaceId: string, since: string) {
+    return this.db
+      .prepare<[string, string, string, string], { timestamp: string; designId: string | null }>(
+        `SELECT edited_at AS timestamp, design_id AS designId FROM design_activity
+          WHERE workspace_id = ? AND edited_at >= ?
+         UNION ALL
+         SELECT created_at, NULL FROM attempts WHERE workspace_id = ? AND created_at >= ?`,
+      )
+      .iterate(workspaceId, since, workspaceId, since);
+  }
+
   private ensureRow(workspaceId: string): ProgressRow {
     const row = this.db
       .prepare('SELECT * FROM progress WHERE workspace_id = ?')

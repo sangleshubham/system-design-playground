@@ -5,20 +5,20 @@
   "title": "Notification System",
   "difficulty": "medium",
   "summary": "Fan out immediate, scheduled and bulk push, SMS and email through queued workers with preferences, delivery tracking and controlled retries.",
-  "narrative": "A single user action can spray thousands of notifications: a creator posts and every follower needs a push, SMS or email. The Client here represents product services calling the notification API; scheduled sends and bulk campaigns are additional sources. Keep all channels behind Notification Service, which talks to APNs/FCM for mobile push and to SMS and email providers. Store user contact info, device tokens, preferences, opt-outs and templates in SQL; validate recipient eligibility and select channels before enqueuing, with a final preference/opt-out check at dispatch for delayed sends.\n\nExpect ~10 M notifications/day steady, or ~115/s, plus campaigns of 50 M recipients that must go out within one hour: ~14 K/s, roughly 100× steady traffic. The web tier validates requests, reads SQL and enqueues work, then returns without waiting for delivery. For send-later or bulk campaigns it registers work with Task Scheduler, which fans recipient batches into Message Queue. The queue absorbs bursts while Workers scale independently; provision sustained provider capacity for the one-hour campaign goal because buffering alone cannot meet that deadline.\n\nWire Client → API Gateway → redundant Web Servers, each connected to Message Queue, SQL and Task Scheduler; the scheduler also enqueues into the queue. Run redundant Workers to drain jobs into Notification Service. Track attempts and status in a NoSQL delivery log keyed by an idempotency key; claim work conditionally and reuse that key at providers that support idempotency. Retries must not double-send: if a provider does not support deduplication, reconcile uncertain outcomes before retrying rather than claiming exactly-once delivery across a network timeout. Retry transient failures with exponential backoff and jitter, then park exhausted jobs in a Dead Letter Queue for inspection and controlled replay. Distinguish provider acceptance from confirmed delivery via available receipts and keep status queryable. Optionally connect Workers to Rate Limiter for per-provider quotas and add Monitoring for queue age, delivery success and DLQ growth.",
+  "narrative": "A single user action can spray thousands of notifications: a creator posts and every follower needs a push, SMS or email. The Client here represents product services calling the notification API; scheduled sends and bulk campaigns are additional sources. Keep all channels behind Notification Service, which talks to APNs/FCM for mobile push and to SMS and email providers. Store user contact info, device tokens, preferences, opt-outs and templates in SQL; validate recipient eligibility and select channels before enqueuing, with a final preference/opt-out check at dispatch for delayed sends.\n\nExpect ~10 M notifications/day steady, or ~115/s, plus campaigns of 50 M recipients that must go out within one hour: ~14 K/s, roughly 100× steady traffic. The web tier validates requests, reads SQL and enqueues work, then returns without waiting for delivery. For send-later or bulk campaigns it registers work with Task Scheduler, which fans recipient batches into Message Queue. The queue absorbs bursts while Lambda functions scale independently; provision sustained provider capacity for the one-hour campaign goal because buffering alone cannot meet that deadline.\n\nWire Client → API Gateway → redundant Web Servers, each connected to Message Queue, SQL and Task Scheduler; the scheduler also enqueues into the queue. Run redundant Lambda functions to drain jobs into Notification Service. Track attempts and status in a NoSQL delivery log keyed by an idempotency key; claim work conditionally and reuse that key at providers that support idempotency. Retries must not double-send: if a provider does not support deduplication, reconcile uncertain outcomes before retrying rather than claiming exactly-once delivery across a network timeout. Retry transient failures with exponential backoff and jitter, then park exhausted jobs in a Dead Letter Queue for inspection and controlled replay. Distinguish provider acceptance from confirmed delivery via available receipts and keep status queryable. Optionally connect Lambda functions to Rate Limiter for per-provider quotas and add Monitoring for queue age, delivery success and DLQ growth.",
   "objectives": ["Immediate, scheduled & bulk sources", "Channel preferences & opt-outs", "Idempotent delivery tracking", "Retries & dead-letter handling"],
   "specs": {
     "functional": [
       "Accept immediate notification requests from product services and return before delivery",
       "Store user contact info, device tokens, preferences, opt-outs and templates in SQL; resolve channels and recheck delayed-send eligibility at dispatch",
       "Register send-later and bulk campaigns with Task Scheduler; enqueue recipient batches into Message Queue",
-      "Have Workers dispatch APNs/FCM push, SMS and email through Notification Service",
+      "Have Lambda functions dispatch APNs/FCM push, SMS and email through Notification Service",
       "Use a NoSQL delivery log keyed by idempotency key for conditional work claims, attempts and queryable status; preserve provider deduplication keys across retries",
       "Retry transient failures with exponential backoff and jitter, then park exhausted jobs in a Dead Letter Queue"
     ],
     "nonFunctional": [
-      "A slow or failing provider must not block the triggering request; buffer bulk work and scale Workers independently",
-      "A single Worker crash must not stall the pipeline",
+      "A slow or failing provider must not block the triggering request; buffer bulk work and scale Lambda functions independently",
+      "A single Lambda crash must not stall the pipeline",
       "Support ~10 M notifications/day steady and a 50 M recipient campaign within one hour when provider capacity permits",
       "Distinguish accepted from delivered status; use delivery receipts when available and reconcile ambiguous provider outcomes before retries"
     ],
@@ -36,14 +36,14 @@
       "Bulk throughput is roughly 100× steady traffic; fan out recipient batches through the queue and provision matching provider capacity"
     ],
     "tradeoff": "A queue-and-worker pipeline trades immediate inline delivery for eventual delivery, independent scaling and recoverable retries. Batching bounds campaign fan-out work, while idempotency and delivery receipts improve reliability; an ambiguous provider timeout still needs provider deduplication or reconciliation before a safe resend.",
-    "bonus": "Add Monitoring for queue depth, oldest-job age, delivery success and DLQ growth; connect Workers to Rate Limiter to respect per-provider quotas."
+    "bonus": "Add Monitoring for queue depth, oldest-job age, delivery success and DLQ growth; connect Lambda functions to Rate Limiter to respect per-provider quotas."
   },
   "missions": [
     { "id": "m1", "kind": "add", "componentId": "message-queue", "label": "Add a Message Queue to decouple accept from deliver" },
     { "id": "m2", "kind": "connect", "fromComponentId": "client", "toComponentId": "api-gateway", "label": "Route Client requests to the API Gateway" },
     { "id": "m3", "kind": "connect", "fromComponentId": "api-gateway", "toComponentId": "web-server", "label": "Accept notification requests at the web tier" },
     { "id": "m4", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "message-queue", "label": "Enqueue jobs instead of sending inline" },
-    { "id": "m5", "kind": "connect", "fromComponentId": "message-queue", "toComponentId": "worker", "label": "Let Workers pull jobs off the queue" },
+    { "id": "m5", "kind": "connect", "fromComponentId": "message-queue", "toComponentId": "worker", "label": "Let Lambda functions pull jobs off the queue" },
     { "id": "m6", "kind": "connect", "fromComponentId": "worker", "toComponentId": "notification-service", "label": "Deliver via push/SMS/email" },
     { "id": "m7", "kind": "connect", "fromComponentId": "message-queue", "toComponentId": "dead-letter-queue", "label": "Park messages that exhaust their retries" },
     { "id": "m8", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "sql-database", "label": "Load contacts tokens preferences and templates from SQL" },
@@ -65,14 +65,14 @@
       "viaComponentId": "message-queue",
       "fromComponentId": "web-server",
       "toComponentId": "notification-service",
-      "message": "Notifications must flow through the Message Queue and Workers, never straight from the web tier."
+      "message": "Notifications must flow through the Message Queue and Lambda functions, never straight from the web tier."
     }
   ],
   "resilienceRules": [
     {
       "kind": "no-spof",
       "componentId": "worker",
-      "message": "Run at least two Workers so one crash doesn't stall the whole delivery pipeline."
+      "message": "Run at least two Lambda functions so one crash doesn't stall the whole delivery pipeline."
     },
     {
       "kind": "requires-companion",
@@ -90,8 +90,8 @@
   "recommendedComponentIds": ["client", "api-gateway", "web-server", "message-queue", "sql-database", "task-scheduler", "monitoring", "worker", "dead-letter-queue", "notification-service", "nosql-database", "rate-limiter"],
   "hints": [
     "The web tier validates requests, loads contacts, tokens, preferences and templates from SQL, enqueues work and returns. Start with Client → API Gateway → Web Server → Message Queue and Web Server → SQL.",
-    "Wire Message Queue → Worker → Notification Service for APNs/FCM, SMS and email, and Worker → NoSQL for idempotent delivery status. Connect Web Server → Task Scheduler → Message Queue for send-later and bulk batches; retry transient failures with backoff before Message Queue → Dead Letter Queue.",
-    "Use two Web Servers, each connected to SQL, Message Queue and Task Scheduler, and two Workers fed by the queue. Each Worker reaches Notification Service and NoSQL; the scheduler enqueues recipient batches and the queue reaches the DLQ. Add each Web Server → Monitoring and each Worker → Rate Limiter for provider quotas."
+    "Wire Message Queue → Lambda → Notification Service for APNs/FCM, SMS and email, and Lambda → NoSQL for idempotent delivery status. Connect Web Server → Task Scheduler → Message Queue for send-later and bulk batches; retry transient failures with backoff before Message Queue → Dead Letter Queue.",
+    "Use two Web Servers, each connected to SQL, Message Queue and Task Scheduler, and two Lambda functions fed by the queue. Each Lambda reaches Notification Service and NoSQL; the scheduler enqueues recipient batches and the queue reaches the DLQ. Add each Web Server → Monitoring and each Lambda → Rate Limiter for provider quotas."
   ],
   "sourceUrl": "https://systemdesign.io/question/design-a-notification-service-at-scale",
   "tips": [

@@ -28,12 +28,14 @@ function setup(home: HomeView) {
 describe('HomePage', () => {
   it('renders lab progress, the continue card, and the recommended card from progress', () => {
     const fixture = setup({
+      activity: [],
       lab: { completed: 3, levels: 12, percent: 25 },
       continue: { levelId: 'level-4', title: 'Rate Limiter', updatedAt: new Date().toISOString() },
       recommendedNext: { levelId: 'level-4', title: 'Rate Limiter' },
     });
     const text = textOf(fixture.nativeElement);
     expect(text).toContain('3/12 completed');
+    expect(text).toContain('Daily activity');
     expect(text).toContain('25% complete');
     expect(text).toContain('Continue where you left off');
     expect(text).toContain('Rate Limiter');
@@ -45,6 +47,7 @@ describe('HomePage', () => {
 
   it('hides continue and recommended cards gracefully when null', () => {
     const fixture = setup({
+      activity: [],
       lab: { completed: 0, levels: 12, percent: 0 },
       continue: null,
       recommendedNext: null,

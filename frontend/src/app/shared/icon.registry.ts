@@ -80,6 +80,12 @@ export const ICONS: Record<string, string> = {
   'lock-canvas': svg(
     '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   ),
+  group: svg(
+    '<rect x="2" y="2" width="20" height="20" rx="3" stroke-dasharray="3 3"/><rect x="6" y="6" width="7" height="7" rx="1"/><path d="M11 15v3h7v-7h-3"/>',
+  ),
+  ungroup: svg(
+    '<rect x="2" y="2" width="8" height="8" rx="1"/><rect x="14" y="14" width="8" height="8" rx="1"/><path d="M15 3h6v6M3 15v6h6" stroke-dasharray="2 3"/>',
+  ),
   tidy: svg(
     '<rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="8" y="14" width="8" height="6" rx="1"/><path d="M12 11v3"/>',
   ),

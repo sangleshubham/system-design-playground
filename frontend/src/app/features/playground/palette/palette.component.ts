@@ -89,6 +89,7 @@ export class PaletteComponent {
     return all.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
+        c.id.includes(q) ||
         c.tech.toLowerCase().includes(q) ||
         c.category.toLowerCase().includes(q),
     );

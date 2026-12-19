@@ -1,0 +1,60 @@
+@let chart = calendar();
+@let active = current();
+@let highlight = hovered() ?? selected();
+<section aria-label="Daily activity">
+  <header>
+    <h3>Daily activity</h3>
+    <span
+      >{{ chart.activeDays }} active {{ chart.activeDays === 1 ? 'day' : 'days' }} in the last 53
+      weeks</span
+    >
+  </header>
+  <div class="chart">
+    <div class="weekdays" aria-hidden="true"><span>Mon</span><span>Wed</span><span>Fri</span></div>
+    <div class="scroll">
+      <div class="months" aria-hidden="true">
+        @for (month of chart.months; track month.column) {
+          <span [style.grid-column]="month.column">{{ month.label }}</span>
+        }
+      </div>
+      <div
+        class="days"
+        (mouseleave)="hovered.set(null)"
+        role="group"
+        aria-label="Use arrow keys to explore days"
+      >
+        @for (day of chart.days; track day.key) {
+          <button
+            #cell
+            type="button"
+            [attr.data-intensity]="day.intensity"
+            [attr.aria-label]="day.label"
+            [attr.aria-current]="$last ? 'date' : null"
+            [tabIndex]="$index === active ? 0 : -1"
+            [class.highlighted]="$index === highlight"
+            (mouseenter)="hovered.set($index)"
+            (click)="selected.set($index)"
+            (focus)="selected.set($index)"
+            (keydown)="navigate($event, $index)"
+          ></button>
+        }
+      </div>
+    </div>
+  </div>
+  <footer>
+    <span>
+      @if (!chart.activeDays && highlight === null) {
+        Edit a design or check a challenge to start.
+      } @else {
+        {{ chart.days[highlight ?? active].label }}
+      }
+    </span>
+    <div class="legend" aria-hidden="true">
+      Less
+      @for (intensity of [0, 1, 2, 3, 4]; track intensity) {
+        <i [attr.data-intensity]="intensity"></i>
+      }
+      More
+    </div>
+  </footer>
+</section>

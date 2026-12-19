@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import { FocusNoteDirective } from './focus-note.directive.js';
 import { FFlowModule } from '@foblex/flow';
 import type { StickyNote } from '../../../core/models.js';
 
@@ -7,11 +8,15 @@ import type { StickyNote } from '../../../core/models.js';
   selector: 'app-sticky-note',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FFlowModule],
+  imports: [FocusNoteDirective, FFlowModule],
   template: `
     @if (editing()) {
       <textarea
         #area
+        appFocusNote
+        data-design-field
+        aria-label="Sticky note"
+        placeholder="Write a note…"
         fDragBlocker
         class="text"
         [value]="note().text"
@@ -69,6 +74,7 @@ export class StickyNoteComponent {
   }
 
   commit(value: string): void {
+    if (!this.editing()) return;
     this.editing.set(false);
     if (value !== this.note().text) {
       this.textChange.emit(value);

@@ -105,6 +105,7 @@ export interface Level {
 }
 
 export interface DesignNode {
+  groupId?: string;
   id: string;
   componentId: string;
   displayName: string;
@@ -120,6 +121,7 @@ export interface DesignEdge {
 }
 
 export interface StickyNote {
+  groupId?: string;
   id: string;
   text: string;
   x: number;
@@ -221,7 +223,14 @@ export interface MapView {
   totals: { completed: number; levels: number };
 }
 
+export interface DailyActivity {
+  date: string;
+  designs: number;
+  checks: number;
+}
+
 export interface HomeView {
+  activity: DailyActivity[];
   lab: { completed: number; levels: number; percent: number };
   continue: { levelId: string; title: string; updatedAt: string } | null;
   recommendedNext: { levelId: string; title: string } | null;

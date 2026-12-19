@@ -94,6 +94,40 @@ describe('CanvasComponent', () => {
     store.hydrate(level, seeded);
   });
 
+  it('focuses a blank sticky on drop and edits it again on double-click', async () => {
+    const fixture = TestBed.createComponent(CanvasComponent);
+    fixture.autoDetectChanges();
+    fixture.componentInstance.onCreateNode({
+      data: { note: true },
+      dropPosition: { x: 10, y: 20 },
+    } as unknown as FCreateNodeEvent);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const editor = () => root.querySelector<HTMLTextAreaElement>('app-sticky-note textarea')!;
+    expect(document.activeElement).toBe(editor());
+    expect(editor().placeholder).toBeTruthy();
+    expect(editor().value).toBe('');
+    expect(store.toUpsertRequest().notes[0].text).toBe('');
+    editor().value = 'First draft';
+    editor().blur();
+    await fixture.whenStable();
+    root.querySelector('app-sticky-note .view')!.dispatchEvent(new MouseEvent('dblclick'));
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(editor());
+    expect(editor().value).toBe('First draft');
+  });
+
+  it('uses Lambda for old default worker labels and preserves custom names', () => {
+    store.hydrate(level, {
+      ...seeded,
+      nodes: [
+        { ...seeded.nodes[0], componentId: 'worker', displayName: 'Worker' },
+        { ...seeded.nodes[1], componentId: 'worker', displayName: 'Send mail' },
+      ],
+    });
+    expect(store.nodes().map((node) => node.displayName)).toEqual(['Lambda', 'Send mail']);
+  });
+
   it('renders seeded nodes and a palette drop adds a node', () => {
     const fixture = TestBed.createComponent(CanvasComponent);
     fixture.detectChanges();

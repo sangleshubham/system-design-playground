@@ -103,7 +103,13 @@ export class PlaygroundStore {
   /** Load level (or null for sandbox mode) + saved design. Resets history to this baseline. */
   hydrate(level: Level | null, design: Design | null): void {
     this.level.set(level);
-    this.nodes.set(design?.nodes ? structuredClone(design.nodes) : []);
+    const nodes = structuredClone(design?.nodes ?? []);
+    // Keep custom names on existing diagrams while updating the old catalog default.
+    for (const node of nodes) {
+      if (node.componentId === 'worker' && node.displayName === 'Worker')
+        node.displayName = 'Lambda';
+    }
+    this.nodes.set(nodes);
     this.edges.set(design?.edges ? structuredClone(design.edges) : []);
     this.stickyNotes.set(design?.notes ? structuredClone(design.notes) : []);
     this.revealedHintCount.set(design?.revealedHintCount ?? 0);
@@ -228,18 +234,23 @@ export class PlaygroundStore {
     });
   }
 
-  /** Persist final drag positions as one committed (undoable) mutation. */
+  /** A drag (including mixed note/component selections) is a single undo step. */
   moveNodes(moves: { id: string; x: number; y: number }[]): void {
-    if (moves.length === 0) return;
-    const byId = new Map(moves.map((m) => [m.id, m]));
-    this.commit(() => {
-      this.nodes.update((ns) =>
-        ns.map((n) => {
-          const m = byId.get(n.id);
-          return m ? { ...n, x: Math.round(m.x), y: Math.round(m.y) } : n;
-        }),
-      );
-    });
+    const positions = new Map(moves.map((m) => [m.id, { x: m.x, y: m.y }]));
+    // A drag can start before the renderer has mirrored a group selection. In that case
+    // translate the rest of each group by the same delta as its first moving member.
+    const deltas = new Map<string, { x: number; y: number }>();
+    for (const item of this.items()) {
+      const p = positions.get(item.id);
+      if (p && item.groupId && !deltas.has(item.groupId)) {
+        deltas.set(item.groupId, { x: p.x - item.x, y: p.y - item.y });
+      }
+    }
+    for (const item of this.items()) {
+      const delta = item.groupId && deltas.get(item.groupId);
+      if (delta) positions.set(item.id, { x: item.x + delta.x, y: item.y + delta.y });
+    }
+    this.applyLayout(positions);
   }
 
   renameNode(id: string, displayName: string): void {
@@ -256,13 +267,15 @@ export class PlaygroundStore {
     });
   }
 
-  addStickyNote(position: { x: number; y: number }): void {
+  addStickyNote(position: { x: number; y: number }): string {
+    const id = uuid();
     this.commit(() => {
       this.stickyNotes.update((notes) => [
         ...notes,
-        { id: uuid(), text: 'New note', x: Math.round(position.x), y: Math.round(position.y) },
+        { id, text: '', x: Math.round(position.x), y: Math.round(position.y) },
       ]);
     });
+    return id;
   }
 
   updateStickyNote(id: string, text: string): void {
@@ -272,15 +285,67 @@ export class PlaygroundStore {
   }
 
   moveStickyNote(id: string, x: number, y: number): void {
-    this.commit(() => {
-      this.stickyNotes.update((notes) =>
-        notes.map((n) => (n.id === id ? { ...n, x: Math.round(x), y: Math.round(y) } : n)),
-      );
-    });
+    this.moveNodes([{ id, x, y }]);
   }
 
-  setSelection(selection: Selection): void {
-    this.selection.set(selection);
+  private readonly items = computed(() => [...this.nodes(), ...this.stickyNotes()]);
+  private readonly selectedItems = computed(() => {
+    const ids = new Set(this.selection().nodes);
+    return this.items().filter((item) => ids.has(item.id));
+  });
+  readonly canPickGroupPartner = computed(
+    () => !this.locked() && this.items().length >= 2 && this.selectedItems().length === 1,
+  );
+  readonly canUngroup = computed(
+    () => !this.locked() && this.selectedItems().some((item) => item.groupId),
+  );
+  readonly canGroup = computed(() => {
+    const items = this.selectedItems();
+    if (this.locked() || items.length < 2) return false;
+    return !items[0].groupId || items.some((item) => item.groupId !== items[0].groupId);
+  });
+
+  /** Keep every selection operation (copy, delete, nudge, etc.) atomic for groups.
+   * Foblex toggles just one member when modifier-clicking to deselect a group. */
+  setSelection(selection: Selection, togglingGroup = false): void {
+    const ids = new Set(selection.nodes);
+    const previous = new Set(togglingGroup ? this.selection().nodes : []);
+    const include = new Set<string>();
+    const exclude = new Set<string>();
+    for (const { id, groupId } of this.items()) {
+      if (!groupId) continue;
+      if (ids.has(id)) include.add(groupId);
+      else if (previous.has(id)) exclude.add(groupId);
+    }
+    for (const { id, groupId } of this.items()) {
+      if (!groupId) continue;
+      if (exclude.has(groupId)) ids.delete(id);
+      else if (include.has(groupId)) ids.add(id);
+    }
+    this.selection.set({ nodes: [...ids], edges: selection.edges });
+  }
+
+  groupSelection(): void {
+    if (this.canGroup()) this.setSelectionGroup(uuid());
+  }
+
+  ungroupSelection(): void {
+    if (this.canUngroup()) this.setSelectionGroup(undefined);
+  }
+
+  private setSelectionGroup(groupId: string | undefined): void {
+    const ids = new Set(this.selection().nodes);
+    const assign = <T extends DesignNode | StickyNote>(item: T): T => {
+      if (!ids.has(item.id)) return item;
+      const updated = { ...item };
+      if (groupId) updated.groupId = groupId;
+      else delete updated.groupId;
+      return updated;
+    };
+    this.commit(() => {
+      this.nodes.update((nodes) => nodes.map(assign));
+      this.stickyNotes.update((notes) => notes.map(assign));
+    });
   }
 
   deleteSelection(): void {
@@ -347,7 +412,12 @@ export class PlaygroundStore {
    */
   copySelection(): void {
     if (this.locked()) return;
-    const buffer = captureSelection(this.nodes(), this.edges(), this.stickyNotes(), this.selection());
+    const buffer = captureSelection(
+      this.nodes(),
+      this.edges(),
+      this.stickyNotes(),
+      this.selection(),
+    );
     if (!buffer) return;
     this.clipboard.set(buffer);
   }
@@ -374,7 +444,10 @@ export class PlaygroundStore {
     // is not rewound by undo.
     this.clipboard.set({ ...buffer, pasteCount: generation });
 
-    const pastedIds = [...fragment.nodes.map((n) => n.id), ...fragment.stickyNotes.map((s) => s.id)];
+    const pastedIds = [
+      ...fragment.nodes.map((n) => n.id),
+      ...fragment.stickyNotes.map((s) => s.id),
+    ];
     this.selection.set({ nodes: pastedIds, edges: [] });
     return pastedIds;
   }
@@ -387,7 +460,12 @@ export class PlaygroundStore {
    */
   duplicateSelection(): string[] {
     if (this.locked()) return [];
-    const buffer = captureSelection(this.nodes(), this.edges(), this.stickyNotes(), this.selection());
+    const buffer = captureSelection(
+      this.nodes(),
+      this.edges(),
+      this.stickyNotes(),
+      this.selection(),
+    );
     if (!buffer) return [];
     const fragment = materialize(buffer, 1, uuid);
     this.commit(() => {
@@ -413,15 +491,16 @@ export class PlaygroundStore {
     this.selection.set({ nodes: [], edges: [] });
   }
 
-  /** Replace all node positions in one committed mutation (used by tidy — T041). */
+  /** Apply component and note positions in one undoable operation. */
   applyLayout(positions: Map<string, { x: number; y: number }>): void {
+    if (!positions.size) return;
+    const move = <T extends DesignNode | StickyNote>(item: T): T => {
+      const p = positions.get(item.id);
+      return p ? { ...item, x: Math.round(p.x), y: Math.round(p.y) } : item;
+    };
     this.commit(() => {
-      this.nodes.update((ns) =>
-        ns.map((n) => {
-          const p = positions.get(n.id);
-          return p ? { ...n, x: Math.round(p.x), y: Math.round(p.y) } : n;
-        }),
-      );
+      this.nodes.update((nodes) => nodes.map(move));
+      this.stickyNotes.update((notes) => notes.map(move));
     });
   }
 

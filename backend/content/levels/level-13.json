@@ -5,7 +5,7 @@
   "title": "Pastebin",
   "difficulty": "easy",
   "summary": "Share expiring text pastes through unique short URLs while keeping metadata small and paste bodies durable.",
-  "narrative": "A developer pastes an error log, gets a short URL, and shares it with a teammate. Build Pastebin for anonymous and registered users: accept text up to 10 MB, issue a unique key, and let anyone holding the URL read it until a default or user-chosen expiry. A shared URL is a bearer link, so registered ownership supports management rather than making a paste private.\n\nExpect ~1 M new pastes/day, or ~12 writes/s, and a 5:1 read:write ratio, or ~58 reads/s. At an average ~10 KB per paste, that is ~10 GB/day and ~36 TB over 10 years before expiration and replication. Keep key, owner, expiry and blob pointer in a NoSQL key-value store; store the text bodies in Blob Storage. The Key Generation Service supplies unique short keys and the Cache serves hot pastes.\n\nClients reach redundant Web Servers through a Load Balancer; the app enforces size limits and expiry even on cache hits. Register expiration with the Task Scheduler, whose Worker deletes expired blobs and updates metadata, using retries so cleanup is safe to repeat. Expiry must block reads immediately even if physical cleanup lags. Add a Rate Limiter for anonymous write abuse and Monitoring for failures; keep all client storage access behind the app tier.",
+  "narrative": "A developer pastes an error log, gets a short URL, and shares it with a teammate. Build Pastebin for anonymous and registered users: accept text up to 10 MB, issue a unique key, and let anyone holding the URL read it until a default or user-chosen expiry. A shared URL is a bearer link, so registered ownership supports management rather than making a paste private.\n\nExpect ~1 M new pastes/day, or ~12 writes/s, and a 5:1 read:write ratio, or ~58 reads/s. At an average ~10 KB per paste, that is ~10 GB/day and ~36 TB over 10 years before expiration and replication. Keep key, owner, expiry and blob pointer in a NoSQL key-value store; store the text bodies in Blob Storage. The Key Generation Service supplies unique short keys and the Cache serves hot pastes.\n\nClients reach redundant Web Servers through a Load Balancer; the app enforces size limits and expiry even on cache hits. Register expiration with the Task Scheduler, whose Lambda deletes expired blobs and updates metadata, using retries so cleanup is safe to repeat. Expiry must block reads immediately even if physical cleanup lags. Add a Rate Limiter for anonymous write abuse and Monitoring for failures; keep all client storage access behind the app tier.",
   "objectives": ["Metadata vs paste bodies", "Unique short URLs", "TTL & background cleanup", "Hot-paste caching"],
   "specs": {
     "functional": [
@@ -44,7 +44,7 @@
     { "id": "m6", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "blob-storage", "label": "Store paste content in Blob Storage" },
     { "id": "m7", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "cache", "label": "Cache hot pastes" },
     { "id": "m8", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "task-scheduler", "label": "Register paste expiry with the Task Scheduler" },
-    { "id": "m9", "kind": "connect", "fromComponentId": "task-scheduler", "toComponentId": "worker", "label": "Dispatch expiry cleanup to a Worker" },
+    { "id": "m9", "kind": "connect", "fromComponentId": "task-scheduler", "toComponentId": "worker", "label": "Dispatch expiry cleanup to a Lambda function" },
     { "id": "m10", "kind": "connect", "fromComponentId": "worker", "toComponentId": "blob-storage", "label": "Delete expired paste content from Blob Storage" },
     { "id": "m11", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "rate-limiter", "label": "Have the Web Server check anonymous writes with a Rate Limiter", "bonus": true },
     { "id": "m12", "kind": "add", "componentId": "monitoring", "label": "Add Monitoring for lookup and cleanup failures", "bonus": true }
@@ -86,14 +86,14 @@
       "kind": "requires-companion",
       "componentId": "task-scheduler",
       "companionComponentId": "worker",
-      "message": "The Task Scheduler needs a connected Worker to perform expiry cleanup."
+      "message": "The Task Scheduler needs a connected Lambda to perform expiry cleanup."
     }
   ],
   "recommendedComponentIds": ["client", "load-balancer", "web-server", "key-generation-service", "nosql-database", "blob-storage", "cache", "task-scheduler", "worker", "rate-limiter", "monitoring"],
   "hints": [
     "Start with Client → Load Balancer → Web Server. Separate small metadata from potentially 10 MB bodies: use NoSQL for the metadata and Blob Storage for the text.",
     "Connect Web Server → Key Generation Service for unique URLs and → Cache for hot pastes; Cache → NoSQL makes the metadata store and cache companions. Always check cached expiry.",
-    "Run two Web Servers, each connected to the key service, NoSQL, Blob Storage, Cache and Task Scheduler. Wire Task Scheduler → Worker → Blob Storage, plus Worker → NoSQL for cleanup. Add Web Server → Rate Limiter and → Monitoring for the bonuses."
+    "Run two Web Servers, each connected to the key service, NoSQL, Blob Storage, Cache and Task Scheduler. Wire Task Scheduler → Lambda → Blob Storage, plus Lambda → NoSQL for cleanup. Add Web Server → Rate Limiter and → Monitoring for the bonuses."
   ],
   "sourceUrl": "https://systemdesign.io/question/design-pastebin",
   "tips": [

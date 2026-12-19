@@ -27,6 +27,7 @@
           @if (editingName()) {
             <input
               #nameEdit
+              data-design-field
               class="name-input"
               [value]="name()"
               (blur)="commitName(nameEdit.value)"
@@ -42,6 +43,8 @@
         @if (saveStatus() !== 'idle') {
           <span
             class="save-indicator"
+            role="status"
+            title="Save design (Ctrl+S or ⌘S)"
             [style.color]="saveStatus() === 'unsaved' ? 'var(--color-danger)' : null"
             [class.is-saving]="saveStatus() === 'saving'"
           >
@@ -69,7 +72,7 @@
         </aside>
         <section class="sb-canvas-area" #canvasArea>
           <app-cost-indicator class="cost-overlay" />
-          <app-canvas #canvas />
+          <app-canvas #canvas (saveRequested)="autosave.forceSave()" />
           <app-canvas-controls [canvas]="canvas" [fullscreenTarget]="canvasArea" />
         </section>
       </div>

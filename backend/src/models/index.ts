@@ -238,6 +238,7 @@ export type Level = z.infer<typeof LevelSchema>;
 /* ------------------------------------------------------------------ */
 
 export const DesignNodeSchema = z.object({
+  groupId: z.string().min(1).max(128).optional(),
   id: z.string().min(1),
   componentId: z.string().min(1),
   displayName: z.string(),
@@ -255,6 +256,7 @@ export const DesignEdgeSchema = z.object({
 export type DesignEdge = z.infer<typeof DesignEdgeSchema>;
 
 export const StickyNoteSchema = z.object({
+  groupId: z.string().min(1).max(128).optional(),
   id: z.string().min(1),
   text: z.string(),
   x: z.number(),

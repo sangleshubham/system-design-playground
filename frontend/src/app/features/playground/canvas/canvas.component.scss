@@ -50,6 +50,10 @@ f-flow .minimap {
   border-radius: 12px;
   transition: opacity 0.18s;
 }
+.node-host[data-group-id] {
+  outline: 1px dashed var(--border-strong);
+  outline-offset: 3px;
+}
 .node-host.selected,
 .node-host.highlight {
   outline: 2px solid var(--accent);

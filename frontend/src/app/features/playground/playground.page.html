@@ -52,6 +52,8 @@
         @if (saveStatus() !== 'idle') {
           <span
             class="save-indicator"
+            role="status"
+            title="Save design (Ctrl+S or ⌘S)"
             [style.color]="saveStatus() === 'unsaved' ? 'var(--color-danger)' : null"
             [class.is-saving]="saveStatus() === 'saving'"
           >
@@ -91,7 +93,7 @@
 
         <section class="pg-canvas-area" #canvasArea>
           <app-cost-indicator class="cost-overlay" />
-          <app-canvas #canvas />
+          <app-canvas #canvas (saveRequested)="autosave.forceSave()" />
           <app-canvas-controls [canvas]="canvas" [fullscreenTarget]="canvasArea" />
 
           <!-- Popups live INSIDE #canvasArea (the fullscreen target) so they paint on top of

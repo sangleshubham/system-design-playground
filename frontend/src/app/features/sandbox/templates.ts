@@ -49,13 +49,12 @@ export const examples: Example[] = [
   {
     name: 'Background jobs',
     icon: 'tidy',
-    exercise:
-      'Requests arrive faster than the worker can finish. Add another worker to share the queue.',
+    exercise: 'Jobs are piling up in the queue. Connect another Lambda function to share the work.',
     nodes: [
       ['client', 'Client', 0, 1],
       ['web-server', 'Web Server', 1, 1],
       ['message-queue', 'Message Queue', 2, 1],
-      ['worker', 'Worker', 3, 1],
+      ['worker', 'Lambda', 3, 1],
     ],
     edges: [
       [0, 1],

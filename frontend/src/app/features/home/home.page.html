@@ -67,6 +67,7 @@
         </div>
       </section>
     </section>
+    <app-activity-calendar [activity]="home()?.activity ?? []" />
     <header class="browse">
       <h2>{{ continueCard() ? 'Recommended next' : 'The fundamentals' }}</h2>
       <a routerLink="/lab">All {{ progress.levels }} challenges <app-icon name="arrow" /></a>
