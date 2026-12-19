@@ -9,7 +9,9 @@ Acts with sequential unlocking, autosave/resume with a home view, and a free-for
 sandbox.
 
 # Demo
-https://github.com/user-attachments/assets/eac73b20-f03a-4ce6-b08a-dbf3fdb52a19
+https://github.com/user-attachments/assets/4067e22c-d967-4a85-b334-f2fcfd451485
+
+
 
 - **Frontend**: Angular 20 (standalone components, Signals), `@foblex/flow` canvas
 - **Backend**: Express 5 + `better-sqlite3` + `zod`, deterministic scoring rule engine
