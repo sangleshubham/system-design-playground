@@ -12,11 +12,11 @@ import { PlaygroundStore } from '../state/playground.store.js';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (visible()) {
-      <div class="cost-pill" [class.over]="over()" [attr.aria-label]="label()">
-        <span class="amount">\${{ total().toFixed(1) }}</span>
+      <div class="cost-pill" [title]="label()" [class.over]="over()" [attr.aria-label]="label()">
+        <span class="amount">\${{ total().toFixed(2) }}</span>
         @if (budget() !== null) {
           <span class="sep">/</span>
-          <span class="budget">\${{ budget()!.toFixed(1) }}</span>
+          <span class="budget">\${{ budget()!.toFixed(2) }}</span>
         }
         <span class="unit">/hr</span>
       </div>
@@ -40,7 +40,7 @@ export class CostIndicatorComponent {
   readonly visible = computed(() => this.budget() !== null || this.store.nodes().length > 0);
   readonly label = computed(() => {
     const b = this.budget();
-    const total = `$${this.total().toFixed(1)}/hr`;
-    return b === null ? `Total cost ${total}` : `Total cost ${total} of $${b.toFixed(1)}/hr budget`;
+    const total = `$${this.total().toFixed(2)}/hr`;
+    return b === null ? `Total cost ${total}` : `Total cost ${total} of $${b.toFixed(2)}/hr budget`;
   });
 }

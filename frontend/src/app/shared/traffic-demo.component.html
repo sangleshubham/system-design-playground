@@ -1,0 +1,161 @@
+<figure [class.offline]="offline()" [class.paused]="paused()">
+  <svg
+    viewBox="0 0 680 395"
+    role="img"
+    aria-label="A load balancer splits 120 requests per second between two web servers that share a database."
+  >
+    <defs>
+      <pattern id="iso" width="72" height="36" patternUnits="userSpaceOnUse" x="32" y="22">
+        <path
+          d="M0 0 72 36 M0 36 72 0"
+          fill="none"
+          stroke="var(--border-strong)"
+          stroke-width=".85"
+        />
+      </pattern>
+      <radialGradient id="fade">
+        <stop offset="42%" stop-color="white" />
+        <stop offset="100%" stop-color="black" />
+      </radialGradient>
+      <mask id="grid-mask"><ellipse fill="url(#fade)" cx="340" cy="205" rx="390" ry="245" /></mask>
+      <linearGradient id="metal">
+        <stop stop-color="#fafafa" />
+        <stop offset=".3" stop-color="#fff" />
+        <stop offset=".68" stop-color="#e1e2e4" />
+        <stop offset="1" stop-color="#b5b9bd" />
+      </linearGradient>
+      <g id="pad">
+        <path d="M-60 6 0 -24 60 6 0 36Z" fill="#1f2835" opacity=".12" stroke="none" />
+        <path d="M-60 -2 0 -32 60 -2V5L0 35 -60 5Z" fill="#dadee0" />
+        <path d="M0 28v7l60-30v-7Z" fill="#b8bdc3" />
+        <path d="M-60 -2 0 -32 60 -2 0 28Z" fill="#fafafa" />
+      </g>
+    </defs>
+    <rect width="100%" height="100%" fill="url(#iso)" mask="url(#grid-mask)" opacity=".62" />
+    @for (path of routes; track path; let b = $last) {
+      <path
+        [attr.d]="path"
+        fill="none"
+        [attr.stroke]="b && offline() ? 'var(--border-strong)' : 'var(--ink)'"
+        [attr.stroke-dasharray]="b && offline() ? '5 5' : null"
+        stroke-width="2"
+      />
+    }
+    <path d="M80 286 248 202" fill="none" stroke="var(--ink)" stroke-width="2" />
+    @for (delay of [0, 1, 2, 3, 4, 5]; track delay) {
+      <circle
+        r="5.8"
+        class="packet"
+        [class.lower]="delay % 2 === 1"
+        [style.animation-delay.s]="-delay"
+      />
+    }
+
+    <g stroke="#24282e" stroke-width="1.6" stroke-linejoin="round">
+      <!-- Desktop client and keyboard -->
+      <g transform="translate(80 286)">
+        <use href="#pad" />
+        <g transform="matrix(1 .5 -1 .5 3 -12)" fill="#c1c5c9">
+          <rect x="-17" y="-10" width="34" height="20" rx="2" />
+          <rect x="-31" y="18" width="62" height="15" rx="2" fill="white" />
+          @for (row of [21, 25, 29]; track row) {
+            <path
+              d="M-27 0h54"
+              [attr.transform]="'translate(0 ' + row + ')'"
+              stroke-dasharray="4 1"
+            />
+          }
+        </g>
+        <g transform="matrix(1 .5 0 1 3 -17)">
+          <path d="M-8 0v-32h16V0z" fill="#b8bdc3" />
+          <rect x="-40" y="-77" width="84" height="62" rx="4" fill="#cccfd3" />
+          <rect x="-45" y="-72" width="84" height="62" rx="4" fill="#fff" />
+          <rect x="-40" y="-67" width="74" height="48" rx="1" fill="#272b32" />
+          <path d="M-30 -55l6 5-6 5m12 0h10" stroke="#ff713b" stroke-width="3" fill="none" />
+          <circle cx="-3" cy="-14" r=".9" />
+        </g>
+      </g>
+      <!-- Balancer -->
+      <g transform="translate(248 202)">
+        <use href="#pad" />
+        <path d="M-48 -36 0 -12 48 -36V-4L0 20 -48 -4Z" fill="#ff642e" />
+        <path d="M0 -12 48 -36V-4L0 20Z" fill="#da4218" />
+        <path d="M-48 -36 0 -60 48 -36 0 -12Z" fill="#ff8151" />
+        <path d="M-48 -12 0 12 48 -12" fill="none" />
+        <path
+          d="M-23 -36h14Q-3 -36 1 -41L7 -47M-9 -36Q-3 -36 1 -31L7 -25"
+          stroke-width="3.5"
+          fill="none"
+          stroke="white"
+        />
+        <g stroke="none" fill="white">
+          <ellipse cx="-21" cy="-36" rx="6" ry="3.5" />
+          <ellipse cx="8" cy="-46" rx="6" ry="3.5" />
+          <ellipse cx="8" cy="-26" rx="6" ry="3.5" />
+        </g>
+        @for (d of [0, 5, 10, 15, 20]; track d) {
+          <path [attr.d]="'M' + (16 + d) + ' ' + (-12 - d / 2) + 'v9'" />
+        }
+        <path d="M-39 -22l10 5" stroke="white" stroke-width="3" />
+      </g>
+
+      @for (rack of racks; track rack.name; let b = $last) {
+        <g
+          [attr.transform]="'translate(' + rack.x + ' ' + rack.y + ')'"
+          [class.down]="b && offline()"
+        >
+          <use href="#pad" />
+          @for (dy of [0, -20, -40]; track dy) {
+            <g [attr.transform]="'translate(0 ' + dy + ')'">
+              <path d="M-46 -24 0 -1 46 -24v18L0 17 -46 -6Z" fill="#363b43" />
+              <path d="M0 -1 46 -24v18L0 17Z" fill="#1c2026" />
+              <path d="M-46 -24 0 -47 46 -24 0 -1Z" fill="#535961" />
+              <path d="M-39 -14l15 7.5" stroke="#ced1d3" stroke-width="2.8" />
+              <circle cx="-10" cy=".5" r="2.4" fill="#ff743d" stroke="none" />
+              <path d="M8 2l30-15" stroke-dasharray="2 2" stroke-width="6" stroke="#676e75" />
+            </g>
+          }
+          <path d="M-20 -65l18-9m-11 12 18-9m-11 12 18-9" stroke="#82868a" stroke-width="2" />
+        </g>
+      }
+      <!-- Shared database -->
+      <g transform="translate(600 202)">
+        <use href="#pad" />
+        @for (dy of [0, -22, -44]; track dy) {
+          <g [attr.transform]="'translate(0 ' + dy + ')'">
+            <path d="M-40 -32H40V-11A40 19 0 0 1 -40 -11Z" fill="url(#metal)" />
+            <ellipse cy="-32" rx="40" ry="19" fill="#fff" />
+            <circle cx="24" cy="-7" r="2.5" fill="#fa5822" stroke="none" />
+          </g>
+        }
+        <ellipse cy="-76" rx="28" ry="12" fill="#e9ebec" stroke="#a5a9ad" stroke-width="1" />
+      </g>
+    </g>
+    <g text-anchor="middle" fill="var(--ink)">
+      <text x="80" y="347">Client</text>
+      <text x="248" y="264">Load balancer</text>
+      <text x="600" y="264">Database</text>
+      @for (rack of racks; track rack.name; let b = $last) {
+        <text [attr.x]="rack.x" [attr.y]="rack.y + 60">{{ rack.name }}</text>
+        <text class="rate" [attr.x]="rack.x" [attr.y]="rack.y + 80">
+          {{ offline() ? (b ? 'OFFLINE' : '120 req/s') : '60 req/s' }}
+        </text>
+      }
+    </g>
+  </svg>
+  <figcaption>
+    <button
+      class="control"
+      (click)="paused.set(!paused())"
+      [attr.aria-label]="paused() ? 'Play traffic' : 'Pause traffic'"
+    >
+      <app-icon [name]="paused() ? 'play' : 'pause'" />
+    </button>
+    <span aria-live="polite">{{
+      offline() ? 'Server A handles all 120 req/s' : '120 req/s split across two servers'
+    }}</span>
+    <button class="fail" (click)="offline.set(!offline())">
+      {{ offline() ? 'Restore B' : 'Stop server B' }}
+    </button>
+  </figcaption>
+</figure>

@@ -1,57 +1,80 @@
 @if (map(); as m) {
-  <header class="lab-header">
-    <h1>Architecture Lab</h1>
-    <div class="overall card shadow-soft">
-      <app-progress-bar [value]="overallPercent()" />
-      <span class="overall-label">
-        {{ m.totals.completed }}/{{ m.totals.levels }} completed
-      </span>
+  <div class="wrap">
+    <header>
+      <h1>Architecture lab</h1>
+      <div class="overall">
+        <span>{{ m.totals.completed }}/{{ m.totals.levels }} completed</span>
+        <progress [value]="overallPercent()" max="100" aria-label="Overall completion"></progress>
+      </div>
+    </header>
+    <div class="filters">
+      <label
+        ><app-icon name="search" /><input
+          type="search"
+          aria-label="Search challenges"
+          placeholder="Search challenges or concepts"
+          [value]="search()"
+          (input)="setSearch($any($event.target).value)"
+      /></label>
+      <div class="tiers">
+        @for (d of difficulties; track d) {
+          <button
+            class="diff-chip"
+            [attr.aria-pressed]="isActiveDifficulty(d)"
+            (click)="toggleDifficulty(d)"
+          >
+            {{ d }}
+          </button>
+        }
+      </div>
+      <select
+        aria-label="Filter by progress"
+        [value]="status()"
+        (change)="status.set($any($event.target).value)"
+      >
+        <option value="">All progress</option>
+        <option value="open">To do</option>
+        <option value="done">Completed</option>
+      </select>
     </div>
-  </header>
-
-  <div class="filters">
-    <input
-      class="search-input"
-      type="search"
-      placeholder="Search by title, summary, or objective…"
-      [value]="search()"
-      (input)="setSearch($any($event.target).value)"
-    />
-    <div class="difficulty-chips">
-      @for (d of difficulties; track d) {
-        <button
-          type="button"
-          class="diff-chip"
-          [attr.data-difficulty]="d"
-          [class.active]="isActiveDifficulty(d)"
-          (click)="toggleDifficulty(d)"
-        >
-          {{ d }}
+    <div class="layout">
+      <aside>
+        <h2 class="eyebrow">Chapters</h2>
+        <button [attr.aria-pressed]="!chapter()" (click)="chapter.set(''); list.scrollIntoView()">
+          <app-icon name="grid" /> All challenges <small>{{ m.totals.levels }}</small>
         </button>
-      }
+        @for (act of m.acts; track act.id) {
+          <button
+            [attr.aria-pressed]="chapter() === act.id"
+            (click)="chapter.set(act.id); list.scrollIntoView()"
+          >
+            <app-icon [name]="symbols[$index] || 'layers'" />{{ act.title }}
+            <small>{{ act.completedCount }}/{{ act.levelCount }}</small>
+          </button>
+        }
+      </aside>
+      <div #list>
+        @if (!hasResults()) {
+          <div class="empty">
+            <h2>No levels match your filters</h2>
+            <button class="action" (click)="reset()">Clear filters</button>
+          </div>
+        }
+        @for (act of filteredActs(); track act.id) {
+          @if (act.levels.length) {
+            <section class="act">
+              <div class="eyebrow">Chapter {{ act.order }}</div>
+              <h2>{{ act.title }}</h2>
+              <p>{{ act.description }}</p>
+              @for (level of act.levels; track level.id) {
+                <app-level-card [card]="level" />
+              }
+            </section>
+          }
+        }
+      </div>
     </div>
   </div>
-
-  @if (!hasResults()) {
-    <p class="empty-state">No levels match your search or filters.</p>
-  } @else {
-    @for (act of filteredActs(); track act.id) {
-      @if (act.levels.length > 0) {
-        <section class="act">
-          <div class="act-header">
-            <h2>{{ act.title }}</h2>
-            <span class="act-progress">{{ act.completedCount }}/{{ act.levelCount }}</span>
-          </div>
-          <p class="act-description">{{ act.description }}</p>
-          <div class="cards-grid">
-            @for (level of act.levels; track level.id) {
-              <app-level-card [card]="level" />
-            }
-          </div>
-        </section>
-      }
-    }
-  }
 } @else {
-  <p class="loading">Loading the lab…</p>
+  <p class="wrap">Loading challenges…</p>
 }

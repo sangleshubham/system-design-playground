@@ -1,11 +1,13 @@
-<section class="sandbox-list">
+<section class="wrap sandbox-list">
   <header class="head">
     <div>
       <h1>Sandbox</h1>
-      <p class="tagline">Free-form designs — the full catalog, no missions, no scoring.</p>
+      <p class="tagline">
+        Build freely with all 50 components. Every change saves to your workspace.
+      </p>
     </div>
     @if (!creating()) {
-      <button type="button" class="btn primary" (click)="startCreate()">
+      <button type="button" class="action hot" (click)="startCreate()">
         <app-icon name="plus" /> New design
       </button>
     }
@@ -15,19 +17,39 @@
     <div class="create-row card shadow-soft">
       <input
         #nameInput
+        aria-label="Design name"
+        (input)="draft.set(nameInput.value)"
         class="create-input"
         placeholder="Design name…"
         (keydown.enter)="create(nameInput.value)"
         (keydown.escape)="cancelCreate()"
       />
-      <button type="button" class="btn primary" (click)="create(nameInput.value)">Create</button>
-      <button type="button" class="btn ghost" (click)="cancelCreate()">Cancel</button>
+      <button
+        type="button"
+        class="action hot"
+        (click)="create(nameInput.value)"
+        [disabled]="!draft().trim()"
+      >
+        Create
+      </button>
+      <button type="button" class="action" (click)="cancelCreate()">Cancel</button>
     </div>
   }
 
+  <h2>Try a pattern</h2>
+  <div class="grid examples">
+    @for (example of examples; track example.name) {
+      <button class="card example" (click)="create(example.name, example)" [disabled]="pending()">
+        <app-icon [name]="example.icon" />
+        <strong>{{ example.name }} <app-icon name="arrow" /></strong>
+        <span>{{ example.exercise }}</span>
+      </button>
+    }
+  </div>
+  <h2>Your designs</h2>
   @if (loaded() && designs().length === 0 && !creating()) {
     <div class="empty">
-      <p>No designs yet. Create one to start building freely.</p>
+      <p>No designs yet. Open a pattern above or start with a blank canvas.</p>
     </div>
   }
 
@@ -37,6 +59,7 @@
         @if (editingId() === design.id) {
           <input
             #renameInput
+            aria-label="Rename design"
             class="rename-input"
             [value]="design.name ?? ''"
             (blur)="commitRename(design.id, renameInput.value)"

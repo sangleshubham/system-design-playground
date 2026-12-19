@@ -14,20 +14,68 @@ class ResizeObserverStub {
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver ??= ResizeObserverStub;
 
 const components: Component[] = [
-  { id: 'client', name: 'Client', tech: 'Browser', category: 'user', description: '', costPerHr: 0, latencyMs: 0, icon: 'user' },
-  { id: 'cdn', name: 'CDN', tech: 'CloudFront', category: 'networking', description: '', costPerHr: 0.2, latencyMs: 15, icon: 'networking' },
-  { id: 'web-server', name: 'Web Server', tech: 'Node', category: 'compute', description: '', costPerHr: 0.4, latencyMs: 25, icon: 'compute' },
+  {
+    id: 'client',
+    name: 'Client',
+    tech: 'Browser',
+    category: 'user',
+    description: '',
+    costPerHr: 0,
+    latencyMs: 0,
+    icon: 'user',
+  },
+  {
+    id: 'cdn',
+    name: 'CDN',
+    tech: 'CloudFront',
+    category: 'networking',
+    description: '',
+    costPerHr: 0.2,
+    latencyMs: 15,
+    icon: 'networking',
+  },
+  {
+    id: 'web-server',
+    name: 'Web Server',
+    tech: 'Node',
+    category: 'compute',
+    description: '',
+    costPerHr: 0.4,
+    latencyMs: 25,
+    icon: 'compute',
+  },
 ];
 
 const level = {
-  id: 'level-1', actId: 'act-1', order: 1, title: 'T', difficulty: 'easy', summary: '', narrative: '',
-  objectives: [], specs: { functional: [], nonFunctional: [], constraints: [], budgetPerHr: 3, capacity: [], tradeoff: '' },
+  id: 'level-1',
+  actId: 'act-1',
+  order: 1,
+  title: 'T',
+  difficulty: 'easy',
+  summary: '',
+  narrative: '',
+  objectives: [],
+  specs: {
+    functional: [],
+    nonFunctional: [],
+    constraints: [],
+    budgetPerHr: 3,
+    capacity: [],
+    tradeoff: '',
+  },
   missions: [{ id: 'm1', kind: 'add', componentId: 'client', label: 'Add Client' }],
-  topologyRules: [], resilienceRules: [], recommendedComponentIds: [], hints: [],
+  topologyRules: [],
+  resilienceRules: [],
+  recommendedComponentIds: [],
+  hints: [],
 } as unknown as Level;
 
 const seeded: Design = {
-  id: 'd1', levelId: 'level-1', name: null, revealedHintCount: 0, updatedAt: '',
+  id: 'd1',
+  levelId: 'level-1',
+  name: null,
+  revealedHintCount: 0,
+  updatedAt: '',
   notes: [],
   nodes: [
     { id: 'a', componentId: 'client', displayName: 'Client', note: '', x: 0, y: 0 },
@@ -79,6 +127,30 @@ describe('CanvasComponent', () => {
     expect(store.edges()[0].targetNodeId).toBe('b');
   });
 
+  it('accepts click connections in either order and always preserves direction', () => {
+    const fixture = TestBed.createComponent(CanvasComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('[aria-label="Input to CDN"]')!.click();
+    root.querySelector<HTMLButtonElement>('[aria-label="Output from Client"]')!.click();
+    expect(store.edges()).toMatchObject([{ sourceNodeId: 'a', targetNodeId: 'b' }]);
+    expect(fixture.componentInstance.pending()).toBeNull();
+  });
+
+  it('cancels a pending link when locked or the user presses escape', () => {
+    const fixture = TestBed.createComponent(CanvasComponent);
+    fixture.detectChanges();
+    const canvas = fixture.componentInstance;
+    canvas.choosePort('a', 'out');
+    canvas.onKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(canvas.pending()).toBeNull();
+    canvas.choosePort('a', 'out');
+    store.toggleLock();
+    fixture.detectChanges();
+    expect(canvas.pending()).toBeNull();
+    expect(store.edges()).toHaveLength(0);
+  });
+
   it('ignores a connection dropped onto nothing (no target)', () => {
     const fixture = TestBed.createComponent(CanvasComponent);
     fixture.detectChanges();
@@ -123,7 +195,9 @@ describe('CanvasComponent', () => {
     // Grab the FFlowComponent viewChild and stub clearSelection so the real mediator call
     // (which jsdom can't run) never executes and we can assert whether it was invoked.
     function stubClearSelection(cmp: CanvasComponent) {
-      const flow = (cmp as unknown as { flow: () => { clearSelection: () => void } | undefined }).flow();
+      const flow = (
+        cmp as unknown as { flow: () => { clearSelection: () => void } | undefined }
+      ).flow();
       expect(flow).toBeTruthy();
       return vi.spyOn(flow!, 'clearSelection').mockImplementation(() => {});
     }

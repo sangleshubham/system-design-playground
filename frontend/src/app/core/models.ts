@@ -10,13 +10,7 @@
  */
 
 export type Category =
-  | 'user'
-  | 'networking'
-  | 'compute'
-  | 'storage'
-  | 'caching'
-  | 'messaging'
-  | 'services';
+  'user' | 'networking' | 'compute' | 'storage' | 'caching' | 'messaging' | 'services';
 
 export interface Component {
   id: string;
@@ -153,6 +147,8 @@ export interface DesignUpsertRequest {
 export type Dimension = 'missions' | 'flow' | 'topology' | 'efficiency' | 'resilience';
 
 export interface Finding {
+  /** Omitted on structural checks and attempts saved before guided feedback. */
+  kind?: 'summary' | 'required' | 'bonus' | 'advice';
   ok: boolean;
   message: string;
 }
@@ -244,31 +240,11 @@ export interface ApiErrorBody {
 
 /* --------- AI design review (feature 002) --------- */
 
-export type AiDimensionName =
-  | 'requirements-fit'
-  | 'scalability'
-  | 'reliability'
-  | 'efficiency'
-  | 'operability';
-
-export interface AiDimension {
-  name: AiDimensionName;
-  score: number;
-  comment: string;
-}
-
 export interface AiReviewPayload {
-  score: number;
-  verdict: string;
-  dimensions: AiDimension[];
-  strengths: string[];
-  gaps: string[];
-  realWorldComparison: {
-    referenceArchitecture: string;
-    matches: string[];
-    differences: string[];
-  };
-  nextSteps: string[];
+  nextStep: string;
+  why: string;
+  tradeoff?: string;
+  test?: string;
 }
 
 export interface AiReview {
@@ -276,7 +252,7 @@ export interface AiReview {
   levelId: string;
   designHash: string;
   model: string;
-  reasoningEffort: 'high' | 'max';
+  reasoningEffort: 'none' | 'low' | 'high' | 'max';
   payload: AiReviewPayload;
   usage: { promptTokens: number; completionTokens: number; latencyMs: number };
   createdAt: string;

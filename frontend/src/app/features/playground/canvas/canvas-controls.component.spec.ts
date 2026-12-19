@@ -9,14 +9,37 @@ import type { CanvasComponent } from './canvas.component';
 import type { Component, Design, Level } from '../../../core/models';
 
 const components: Component[] = [
-  { id: 'client', name: 'Client', tech: '', category: 'user', description: '', costPerHr: 0, latencyMs: 0, icon: 'user' },
-  { id: 'cdn', name: 'CDN', tech: '', category: 'networking', description: '', costPerHr: 0, latencyMs: 0, icon: 'networking' },
+  {
+    id: 'client',
+    name: 'Client',
+    tech: '',
+    category: 'user',
+    description: '',
+    costPerHr: 0,
+    latencyMs: 0,
+    icon: 'user',
+  },
+  {
+    id: 'cdn',
+    name: 'CDN',
+    tech: '',
+    category: 'networking',
+    description: '',
+    costPerHr: 0,
+    latencyMs: 0,
+    icon: 'networking',
+  },
 ];
 
 const level = { id: 'l', missions: [] } as unknown as Level;
 
 const seeded: Design = {
-  id: 'd', levelId: 'l', name: null, revealedHintCount: 0, updatedAt: '', notes: [],
+  id: 'd',
+  levelId: 'l',
+  name: null,
+  revealedHintCount: 0,
+  updatedAt: '',
+  notes: [],
   nodes: [
     { id: 'a', componentId: 'client', displayName: 'Client', note: '', x: 0, y: 0 },
     { id: 'b', componentId: 'cdn', displayName: 'CDN', note: '', x: 100, y: 0 },
@@ -26,10 +49,10 @@ const seeded: Design = {
 
 describe('CanvasControlsComponent (US1 Copy/Paste)', () => {
   let store: PlaygroundStore;
-  let canvasStub: { paste: ReturnType<typeof vi.fn> };
+  let canvasStub: { zoomPercent: () => number; paste: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
-    canvasStub = { paste: vi.fn() };
+    canvasStub = { zoomPercent: () => 100, paste: vi.fn() };
     TestBed.configureTestingModule({
       imports: [CanvasControlsComponent],
       providers: [
@@ -49,8 +72,13 @@ describe('CanvasControlsComponent (US1 Copy/Paste)', () => {
     return fixture;
   }
 
-  const button = (fixture: ComponentFixture<CanvasControlsComponent>, label: string): HTMLButtonElement =>
-    (fixture.nativeElement as HTMLElement).querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement;
+  const button = (
+    fixture: ComponentFixture<CanvasControlsComponent>,
+    label: string,
+  ): HTMLButtonElement =>
+    (fixture.nativeElement as HTMLElement).querySelector(
+      `button[aria-label="${label}"]`,
+    ) as HTMLButtonElement;
 
   it('renders Copy and Paste buttons', () => {
     const fixture = create();
@@ -112,7 +140,7 @@ describe('CanvasControlsComponent (US5 Copy my key)', () => {
   const FULL_KEY = 'ABCD-1234-EFGH';
   const keySignal = signal<string | null>(FULL_KEY);
   const keyStub = { key: keySignal, hasKey: computed(() => keySignal() !== null) };
-  const canvasStub = { paste: vi.fn() } as unknown as CanvasComponent;
+  const canvasStub = { zoomPercent: () => 100, paste: vi.fn() } as unknown as CanvasComponent;
   let writeText: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {

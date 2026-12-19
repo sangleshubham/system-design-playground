@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { SERVICE_ICONS } from '../../../shared/icon.registry';
+import { COMPONENT_ICONS } from '../../../shared/component-icon.registry';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  output,
+  signal,
+} from '@angular/core';
 import { OverlayModule } from '@angular/cdk/overlay';
 import { FFlowModule } from '@foblex/flow';
 import { PlaygroundStore } from '../state/playground.store.js';
@@ -33,7 +42,7 @@ interface PaletteGroup {
 
 /**
  * Component palette (T032 + T038): draggable component cards grouped by category, a
- * "Recommended" view with NEEDED badges, live search, the show-all toggle, per-card
+ * suggested tools based on level, live search, the show-all toggle, per-card
  * metadata overlay, and a draggable sticky-note item. Everything drags onto the canvas
  * via Foblex's fExternalItem directive.
  */
@@ -41,6 +50,7 @@ interface PaletteGroup {
   selector: 'app-palette',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [{ provide: SERVICE_ICONS, useValue: COMPONENT_ICONS }],
   imports: [FFlowModule, OverlayModule, AppIcon],
   templateUrl: './palette.component.html',
   styleUrl: './palette.component.scss',
@@ -48,19 +58,28 @@ interface PaletteGroup {
 export class PaletteComponent {
   readonly store = inject(PlaygroundStore);
 
+  readonly place = output<string | null>();
+  readonly counts = computed(() => {
+    const counts = new Map<string, number>();
+    for (const node of this.store.nodes()) {
+      counts.set(node.componentId, (counts.get(node.componentId) ?? 0) + 1);
+    }
+    return counts;
+  });
   readonly search = signal('');
   readonly mode = signal<'recommended' | 'all'>('all');
   readonly hovered = signal<CatalogComponent | null>(null);
 
-  readonly hasRecommendations = computed(() => (this.store.level()?.recommendedComponentIds.length ?? 0) > 0);
-  readonly recommendedIds = computed(() => new Set(this.store.level()?.recommendedComponentIds ?? []));
+  readonly hasRecommendations = computed(
+    () => (this.store.level()?.recommendedComponentIds.length ?? 0) > 0,
+  );
+  readonly recommendedIds = computed(
+    () => new Set(this.store.level()?.recommendedComponentIds ?? []),
+  );
   readonly totalCount = computed(() => this.store.catalog().length);
 
   constructor() {
-    // Default to the recommended view when a level provides recommendations.
-    queueMicrotask(() => {
-      if (this.hasRecommendations()) this.mode.set('recommended');
-    });
+    if (this.hasRecommendations()) this.mode.set('recommended');
   }
 
   private readonly filtered = computed(() => {
@@ -77,7 +96,7 @@ export class PaletteComponent {
 
   readonly groups = computed<PaletteGroup[]>(() => {
     const items = this.filtered();
-    if (this.mode() === 'recommended' && this.hasRecommendations()) {
+    if (this.mode() === 'recommended' && this.hasRecommendations() && !this.search().trim()) {
       const rec = this.recommendedIds();
       const recItems = items.filter((c) => rec.has(c.id));
       return recItems.length ? [{ key: 'recommended', label: 'Recommended', items: recItems }] : [];

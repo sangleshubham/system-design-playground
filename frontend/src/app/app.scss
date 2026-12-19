@@ -1,109 +1,186 @@
 :host {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: 100dvh;
 }
-
-.topnav {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  padding: 0 20px;
-  height: 56px;
-  background: var(--surface-raised);
-  border-bottom: 1px solid var(--border-subtle);
-  position: sticky;
-  top: 0;
-  z-index: 50;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  text-decoration: none;
-  color: var(--text-primary);
-  font-weight: 700;
-}
-.brand .logo {
-  width: 24px;
-  height: 24px;
-  object-fit: contain;
-}
-
-.links {
-  display: flex;
-  gap: 6px;
-  flex: 1;
-}
-.links a {
-  padding: 6px 12px;
-  border-radius: var(--radius-control);
-  text-decoration: none;
-  color: var(--text-secondary);
-  font-weight: 500;
-}
-.links a:hover {
-  background: var(--surface-2);
-  color: var(--text-primary);
-}
-.links a.active {
-  background: var(--color-primary-subtle);
-  color: var(--color-primary);
-}
-
-.topnav-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.workspace-menu {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 4px 4px 10px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: var(--surface-1);
-}
-.workspace-stub {
-  font-family: var(--font-mono, monospace);
-  font-size: 0.82rem;
-  letter-spacing: 0.06em;
-  color: var(--text-secondary);
-}
-.switch-key {
-  padding: 4px 10px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: var(--surface-2);
-  color: var(--text-primary);
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.switch-key:hover {
-  background: var(--color-primary-subtle);
-  color: var(--color-primary);
-}
-
-.theme-toggle {
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-1);
-  border-radius: var(--radius-control);
-  width: 36px;
-  height: 36px;
-  cursor: pointer;
-  font-size: 1rem;
-}
-
 .app-main {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  /* Scrollable content pages (home, lab, sandbox list) scroll here; the playground and
-     sandbox canvas fill this box exactly and scroll their own inner panels instead. */
-  overflow-y: auto;
+  overflow: auto;
+  scroll-behavior: smooth;
+}
+.topnav {
+  background: var(--surface-0);
+  border-bottom: 1px solid var(--border);
+  position: relative;
+  z-index: 40;
+}
+.nav-inner {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 70px;
+  width: min(1180px, 90%);
+  margin: auto;
+}
+.editor .nav-inner {
+  width: 100%;
+  padding-inline: 20px;
+  height: 52px;
+}
+a,
+summary,
+button {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+  color: var(--muted);
+  border: none;
+  background: none;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+a:hover,
+button:hover,
+summary:hover {
+  color: var(--ink);
+}
+.brand {
+  letter-spacing: -0.045em;
+  font-size: 19px;
+  color: var(--ink);
+  font-weight: 760;
+  margin-right: auto;
+  gap: 10px;
+  white-space: nowrap;
+}
+.brand app-icon {
+  color: var(--accent);
+  font-size: 32px;
+}
+nav {
+  display: flex;
+  gap: 26px;
+  height: 100%;
+  margin-right: auto;
+}
+nav.guest {
+  margin-right: 0;
+}
+nav a {
+  position: relative;
+}
+nav a.active,
+nav a.current {
+  color: var(--ink);
+}
+nav a.active::after,
+nav a.current::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  background: var(--accent);
+  width: 100%;
+  height: 3px;
+}
+nav app-icon {
+  font-size: 16px;
+}
+.theme-toggle {
+  justify-content: center;
+  font-size: 18px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--ink);
+  flex: none;
+}
+.theme-toggle:hover {
+  background: var(--surface-2);
+}
+.workspace-menu {
+  position: relative;
+}
+summary {
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: 600 12px var(--mono);
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary app-icon {
+  font-size: 15px;
+}
+section {
+  padding: 14px;
+  width: 246px;
+  right: 0;
+  top: calc(100% + 10px);
+  position: absolute;
+  animation: arrive 0.2s ease;
+}
+section h3 {
+  font-size: 15px;
+}
+section p {
+  font-size: 13px;
+}
+section button {
+  padding: 8px;
+  border-radius: 6px;
+  width: 100%;
+}
+section button:hover {
+  background: var(--surface-1);
+}
+@media (max-width: 850px) {
+  .nav-inner,
+  .editor .nav-inner {
+    gap: 8px;
+    height: 58px;
+    width: 100%;
+    padding-inline: 14px;
+  }
+  nav {
+    gap: 14px;
+  }
+  .brand {
+    font-size: 16px;
+    gap: 6px;
+  }
+  .brand app-icon {
+    font-size: 26px;
+  }
+  .workspace-stub {
+    display: none;
+  }
+  summary {
+    gap: 2px;
+    padding: 8px;
+  }
+}
+@media (max-width: 670px) {
+  .brand:has(+ nav:not(.guest)) > span,
+  .guest a:first-child,
+  .suffix {
+    display: none;
+  }
+  .theme-toggle {
+    width: 30px;
+  }
+  nav a {
+    font-size: 13px;
+  }
+  .nav-inner,
+  .editor .nav-inner {
+    padding-inline: 10px;
+    gap: 6px;
+  }
 }

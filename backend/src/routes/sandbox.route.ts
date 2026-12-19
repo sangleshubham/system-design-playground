@@ -26,7 +26,9 @@ export function sandboxRouter(deps: AppDeps): Router {
         `Invalid sandbox payload: ${parsed.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`,
       );
     }
-    const design = deps.db.designs.createSandbox(workspaceId, parsed.data.name.trim());
+    const { name, graph } = parsed.data;
+    if (graph) validateDesignGraph(graph, deps.content);
+    const design = deps.db.designs.createSandbox(workspaceId, name, graph);
     res.status(201).json(design);
   });
 
@@ -55,7 +57,8 @@ export function sandboxRouter(deps: AppDeps): Router {
       name?.trim(),
       baseUpdatedAt,
     );
-    if (outcome.status === 'not_found') throw notFound(`Unknown sandbox design "${req.params.id}".`);
+    if (outcome.status === 'not_found')
+      throw notFound(`Unknown sandbox design "${req.params.id}".`);
     if (outcome.status === 'stale') {
       sendStaleWrite(res, outcome.current);
       return;

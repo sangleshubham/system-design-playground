@@ -1,50 +1,85 @@
-<section class="home">
-  <header class="hero">
-    <h1>System Design Playground</h1>
-    <p class="tagline">Learn system design by building it. Drag components, wire the flow, press RUN.</p>
+<div class="wrap">
+  <header>
+    <h1>Your workspace</h1>
+    <a routerLink="/sandbox" class="action sandbox"><app-icon name="cube" /> Sandbox</a>
   </header>
-
-  <div class="grid">
-    <!-- Architecture Lab progress -->
-    <section class="card shadow-soft lab-card">
-      <div class="lab-head">
-        <h2>Architecture Lab</h2>
-        @if (lab(); as l) {
-          <span class="count">{{ l.completed }}/{{ l.levels }} completed</span>
+  @if (lab(); as progress) {
+    <section class="split">
+      <article>
+        @if (continueCard() || recommended(); as current) {
+          <div class="eyebrow">
+            {{ continueCard() ? 'Continue where you left off' : 'Recommended next' }}
+          </div>
+          <h2>{{ current.title }}</h2>
+          @if (topic(); as level) {
+            <p>{{ level.summary }}</p>
+            <div class="meta">
+              <app-difficulty-badge [difficulty]="level.difficulty" /> Level {{ level.order }} ·
+              {{ level.missionCount }} missions
+            </div>
+          }
+          <a
+            [class.continue]="!!continueCard()"
+            [routerLink]="['/playground', current.levelId]"
+            class="action hot"
+          >
+            {{ continueCard() ? 'Resume design' : 'Start challenge' }} <app-icon name="arrow" />
+          </a>
+          @if (continueCard(); as last) {
+            <small>Edited {{ relativeTime(last.updatedAt) }}</small>
+          }
+        } @else {
+          <div class="eyebrow">Practice</div>
+          <h2>Choose your next challenge</h2>
+          <a routerLink="/lab" class="action hot">Explore the lab <app-icon name="arrow" /></a>
         }
-      </div>
-      @if (lab(); as l) {
-        <app-progress-bar [value]="l.percent" />
-        <p class="percent">{{ l.percent }}% complete</p>
-      }
-      <a class="btn primary" routerLink="/lab">Enter Lab →</a>
+      </article>
+      <section class="progress">
+        <div class="row">
+          <h3>Lab progress</h3>
+          <span>{{ progress.completed }}/{{ progress.levels }} completed</span>
+        </div>
+        <div class="tiles" (mouseleave)="peek.set(null)">
+          @for (item of levels(); track item.id) {
+            <a
+              [routerLink]="['/playground', item.id]"
+              [attr.aria-label]="'Level ' + item.order + ' ' + item.title + ' ' + item.status"
+              [class.done]="item.status === 'completed'"
+              [class.here]="item.id === topic()?.id"
+              (focus)="peek.set(item)"
+              (blur)="peek.set(null)"
+              (mouseenter)="peek.set(item)"
+            >
+              @if (item.status === 'completed') {
+                <app-icon name="check" />
+              } @else {
+                {{ item.order }}
+              }
+            </a>
+          }
+        </div>
+        <div class="caption">
+          @if (peek(); as item) {
+            Level {{ item.order }} · {{ item.title }}
+          } @else {
+            {{ progress.percent }}% complete · Pick a number to open a level
+          }
+        </div>
+      </section>
     </section>
-
-    <!-- Continue where you left off -->
-    @if (continueCard(); as c) {
-      <a class="card shadow-soft action-card continue" [routerLink]="['/playground', c.levelId]">
-        <span class="eyebrow">Continue where you left off</span>
-        <h3>{{ c.title }}</h3>
-        <span class="meta">Edited {{ relativeTime(c.updatedAt) }}</span>
-        <span class="cta">Resume →</span>
-      </a>
-    }
-
-    <!-- Recommended next -->
-    @if (recommended(); as r) {
-      <a class="card shadow-soft action-card recommended" [routerLink]="['/playground', r.levelId]">
-        <span class="eyebrow">Recommended next</span>
-        <h3>{{ r.title }}</h3>
-        <span class="cta">Start →</span>
-      </a>
-    }
-
-    <!-- Sandbox -->
-    <a class="card shadow-soft action-card sandbox" routerLink="/sandbox">
-      <span class="eyebrow">Free-form</span>
-      <h3>Sandbox</h3>
-      <span class="meta">No missions, no scoring. Just build.</span>
-      <span class="cta">Open →</span>
-    </a>
-  </div>
-</section>
+    <header class="browse">
+      <h2>{{ continueCard() ? 'Recommended next' : 'The fundamentals' }}</h2>
+      <a routerLink="/lab">All {{ progress.levels }} challenges <app-icon name="arrow" /></a>
+    </header>
+    <div class="list">
+      @for (l of suggested(); track l.id) {
+        <app-level-card [card]="l" />
+      }
+      @if (levels().length && !suggested().length) {
+        <p>You’ve completed the lab. Revisit any level to try a different approach.</p>
+      }
+    </div>
+  } @else {
+    <p>Loading progress…</p>
+  }
+</div>

@@ -6,20 +6,23 @@
     <div class="state-screen">
       <h2>Design not found</h2>
       <p>We couldn't find that sandbox design.</p>
-      <a class="btn" routerLink="/sandbox">← Back to Sandbox</a>
+      <a class="btn" routerLink="/sandbox">← Sandbox</a>
     </div>
   }
   @case ('error') {
     <div class="state-screen">
       <h2>Something went wrong</h2>
       <p>The design failed to load. Please try again.</p>
-      <a class="btn" routerLink="/sandbox">← Back to Sandbox</a>
+      <a class="btn" routerLink="/sandbox">← Sandbox</a>
     </div>
   }
   @case ('ready') {
     <div class="sandbox">
       <header class="sb-topbar">
-        <a class="back" routerLink="/sandbox"><app-icon name="back" /> Back to Sandbox</a>
+        <a class="back" routerLink="/sandbox"><app-icon name="back" /> Sandbox</a>
+        <button class="action toggle" (click)="paletteOpen.set(!paletteOpen())">
+          <app-icon name="plus" /> Add
+        </button>
         <div class="title">
           @if (editingName()) {
             <input
@@ -37,14 +40,33 @@
           }
         </div>
         @if (saveStatus() !== 'idle') {
-          <span class="save-indicator" [class.is-saving]="saveStatus() === 'saving'">
-            {{ saveStatus() === 'saving' ? 'Saving…' : 'Saved ✓' }}
+          <span
+            class="save-indicator"
+            [style.color]="saveStatus() === 'unsaved' ? 'var(--color-danger)' : null"
+            [class.is-saving]="saveStatus() === 'saving'"
+          >
+            {{
+              saveStatus() === 'saving'
+                ? 'Saving…'
+                : saveStatus() === 'unsaved'
+                  ? 'Unsaved'
+                  : 'Saved ✓'
+            }}
           </span>
         }
       </header>
 
       <div class="sb-body">
-        <aside class="sb-palette"><app-palette /></aside>
+        @if (paletteOpen()) {
+          <button
+            class="scrim"
+            aria-label="Close palette"
+            (click)="paletteOpen.set(false)"
+          ></button>
+        }
+        <aside class="sb-palette" [class.open]="paletteOpen()">
+          <app-palette (place)="canvas.place($event); paletteOpen.set(false)" />
+        </aside>
         <section class="sb-canvas-area" #canvasArea>
           <app-cost-indicator class="cost-overlay" />
           <app-canvas #canvas />

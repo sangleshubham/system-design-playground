@@ -47,12 +47,18 @@ export function aiReviewRouter(deps: AppDeps): Router {
     const level = resolveLevel(req.params.levelId);
 
     const parsed = AiReviewRequestSchema.safeParse(req.body ?? {});
-    if (!parsed.success) throw badRequest('Invalid request body: expected optional { force?, deep? } booleans.');
+    if (!parsed.success)
+      throw badRequest('Invalid request body: expected optional { force?, deep? } booleans.');
 
+    // Closing the panel disconnects the client. Cancel upstream work to release the guard.
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    res.once('close', cancel);
     try {
       const { review, cached } = await deps.aiReviewService.review(workspaceId, level, {
         force: parsed.data.force,
         deep: parsed.data.deep,
+        signal: controller.signal,
       });
       res.json({ review, cached });
     } catch (err) {
@@ -60,6 +66,8 @@ export function aiReviewRouter(deps: AppDeps): Router {
         throw new ApiHttpError(AI_ERROR_STATUS[err.code], err.code, err.message);
       }
       throw err;
+    } finally {
+      res.off('close', cancel);
     }
   });
 

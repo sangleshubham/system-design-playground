@@ -32,8 +32,7 @@ interface StoredDocument {
 
 /** Result of a design write. `stale` carries the winning row for the 409 body (research R6). */
 export type DesignSaveOutcome =
-  | { status: 'saved'; updatedAt: string }
-  | { status: 'stale'; current: Design };
+  { status: 'saved'; updatedAt: string } | { status: 'stale'; current: Design };
 
 /** A sandbox write additionally distinguishes an unknown id (→ 404). */
 export type SandboxSaveOutcome = DesignSaveOutcome | { status: 'not_found' };
@@ -117,7 +116,9 @@ export class DesignRepo {
     };
     if (existing) {
       this.db
-        .prepare('UPDATE designs SET document = ?, updated_at = ? WHERE workspace_id = ? AND level_id = ?')
+        .prepare(
+          'UPDATE designs SET document = ?, updated_at = ? WHERE workspace_id = ? AND level_id = ?',
+        )
         .run(JSON.stringify(doc), updatedAt, workspaceId, levelId);
     } else {
       this.db
@@ -150,10 +151,14 @@ export class DesignRepo {
     });
   }
 
-  createSandbox(workspaceId: string, name: string): Design {
+  createSandbox(
+    workspaceId: string,
+    name: string,
+    graph: DesignGraph = { nodes: [], edges: [], notes: [] },
+  ): Design {
     const id = randomUUID();
     const updatedAt = nowIso();
-    const doc: StoredDocument = { nodes: [], edges: [], notes: [], revealedHintCount: 0 };
+    const doc: StoredDocument = { ...graph, revealedHintCount: 0 };
     this.db
       .prepare(
         'INSERT INTO designs (id, workspace_id, level_id, name, document, updated_at) VALUES (?, ?, NULL, ?, ?, ?)',
@@ -163,9 +168,7 @@ export class DesignRepo {
       id,
       levelId: null,
       name,
-      nodes: [],
-      edges: [],
-      notes: [],
+      ...graph,
       revealedHintCount: 0,
       updatedAt,
     };
@@ -207,7 +210,9 @@ export class DesignRepo {
     };
     const nextName = name ?? row.name;
     this.db
-      .prepare('UPDATE designs SET document = ?, name = ?, updated_at = ? WHERE id = ? AND workspace_id = ?')
+      .prepare(
+        'UPDATE designs SET document = ?, name = ?, updated_at = ? WHERE id = ? AND workspace_id = ?',
+      )
       .run(JSON.stringify(doc), nextName, updatedAt, id, workspaceId);
     return { status: 'saved', updatedAt };
   }

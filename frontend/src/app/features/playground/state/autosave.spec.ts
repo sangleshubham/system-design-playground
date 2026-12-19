@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { Autosaver } from './autosave';
 
 describe('Autosaver (debounce + flush)', () => {
@@ -63,5 +63,39 @@ describe('Autosaver (debounce + flush)', () => {
     a.notifyDirty();
     vi.advanceTimersByTime(2000);
     expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for an in-flight write and any queued edits before checking', () => {
+    const first = new Subject<void>(),
+      second = new Subject<void>();
+    const save = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
+    const a = new Autosaver(save, 100);
+    a.notifyDirty();
+    vi.advanceTimersByTime(100);
+    a.notifyDirty();
+    const check = vi.fn();
+    a.flush().subscribe(check);
+    expect(save).toHaveBeenCalledTimes(1);
+    first.next();
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(check).not.toHaveBeenCalled();
+    second.next();
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(a.status()).toBe('saved');
+  });
+
+  it('never scores a failed save and retries on the next check', () => {
+    const save = vi
+      .fn()
+      .mockReturnValueOnce(throwError(() => new Error('offline')))
+      .mockReturnValueOnce(of({}));
+    const a = new Autosaver(save);
+    a.notifyDirty();
+    const check = vi.fn();
+    a.flush().subscribe(check);
+    expect(check).not.toHaveBeenCalled();
+    expect(a.status()).toBe('unsaved');
+    a.flush().subscribe(check);
+    expect(check).toHaveBeenCalledTimes(1);
   });
 });

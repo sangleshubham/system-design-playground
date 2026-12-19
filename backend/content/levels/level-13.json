@@ -38,7 +38,7 @@
   "missions": [
     { "id": "m1", "kind": "add", "componentId": "client", "label": "Add a Client for pasting and reading text" },
     { "id": "m2", "kind": "connect", "fromComponentId": "client", "toComponentId": "load-balancer", "label": "Route clients through the Load Balancer" },
-    { "id": "m3", "kind": "connect", "fromComponentId": "load-balancer", "toComponentId": "web-server", "label": "Balance requests across the Web Server tier" },
+    { "id": "m3", "kind": "connect", "fromComponentId": "load-balancer", "toComponentId": "web-server", "label": "Balance requests across two Web Servers" },
     { "id": "m4", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "key-generation-service", "label": "Allocate unique paste keys from the Key Generation Service" },
     { "id": "m5", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "nosql-database", "label": "Store paste metadata in the NoSQL Database" },
     { "id": "m6", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "blob-storage", "label": "Store paste content in Blob Storage" },
@@ -46,7 +46,7 @@
     { "id": "m8", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "task-scheduler", "label": "Register paste expiry with the Task Scheduler" },
     { "id": "m9", "kind": "connect", "fromComponentId": "task-scheduler", "toComponentId": "worker", "label": "Dispatch expiry cleanup to a Worker" },
     { "id": "m10", "kind": "connect", "fromComponentId": "worker", "toComponentId": "blob-storage", "label": "Delete expired paste content from Blob Storage" },
-    { "id": "m11", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "rate-limiter", "label": "Throttle anonymous writes with a Rate Limiter", "bonus": true },
+    { "id": "m11", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "rate-limiter", "label": "Have the Web Server check anonymous writes with a Rate Limiter", "bonus": true },
     { "id": "m12", "kind": "add", "componentId": "monitoring", "label": "Add Monitoring for lookup and cleanup failures", "bonus": true }
   ],
   "topologyRules": [

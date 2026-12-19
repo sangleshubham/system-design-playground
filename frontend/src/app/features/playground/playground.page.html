@@ -6,45 +6,88 @@
     <div class="state-screen">
       <h2>Level not found</h2>
       <p>We couldn't find that level.</p>
-      <a class="btn" routerLink="/lab">← Back to Lab</a>
+      <a class="btn" routerLink="/lab">← Lab</a>
     </div>
   }
   @case ('error') {
     <div class="state-screen">
       <h2>Something went wrong</h2>
       <p>The level failed to load. Please try again.</p>
-      <a class="btn" routerLink="/lab">← Back to Lab</a>
+      <a class="btn" routerLink="/lab">← Lab</a>
     </div>
   }
   @case ('ready') {
-    <div class="playground" [class.palette-open]="paletteOpen()" [class.context-open]="contextOpen()">
+    <div
+      class="playground"
+      tabindex="-1"
+      (keydown.escape)="closeDrawers()"
+      [class.palette-open]="paletteOpen()"
+      [class.context-open]="contextOpen()"
+    >
       <header class="pg-topbar">
-        <a class="back" routerLink="/lab"><app-icon name="back" /> Back to Lab</a>
-        <button type="button" class="drawer-toggle" (click)="togglePalette()">Palette</button>
+        <a class="back" routerLink="/lab"><app-icon name="back" /> Lab</a>
+        <button
+          type="button"
+          class="drawer-toggle"
+          [attr.aria-expanded]="paletteOpen()"
+          (click)="togglePalette()"
+        >
+          <app-icon name="plus" /> Add
+        </button>
         <div class="title">
-          <span class="lvl">Level {{ store.level()?.order }}:</span>
+          <span class="lvl">Level {{ store.level()?.order }}</span>
           <span class="name">{{ store.level()?.title }}</span>
           @if (store.level(); as lvl) {
             <app-difficulty-badge [difficulty]="lvl.difficulty" />
           }
         </div>
-        <button type="button" class="drawer-toggle" (click)="toggleContext()">Brief</button>
+        <button
+          type="button"
+          class="drawer-toggle"
+          [attr.aria-expanded]="contextOpen()"
+          (click)="toggleContext()"
+        >
+          <app-icon name="article" /> Guide
+        </button>
         @if (saveStatus() !== 'idle') {
-          <span class="save-indicator" [class.is-saving]="saveStatus() === 'saving'">
-            {{ saveStatus() === 'saving' ? 'Saving…' : 'Saved ✓' }}
+          <span
+            class="save-indicator"
+            [style.color]="saveStatus() === 'unsaved' ? 'var(--color-danger)' : null"
+            [class.is-saving]="saveStatus() === 'saving'"
+          >
+            {{
+              saveStatus() === 'saving'
+                ? 'Saving…'
+                : saveStatus() === 'unsaved'
+                  ? 'Unsaved'
+                  : 'Saved ✓'
+            }}
           </span>
         }
-        <button type="button" class="run" (click)="run()" [disabled]="running()">
+        @if (aiAvailable()) {
+          <button
+            type="button"
+            class="action ai"
+            (click)="openAiReview()"
+            [disabled]="!store.nodes().length || running()"
+            title="Send diagram and component notes to DeepSeek for feedback"
+          >
+            <app-icon name="spark" /> AI review
+          </button>
+        }
+        <button type="button" class="action solid run" (click)="run()" [disabled]="running()">
           @if (running()) {
             <span class="spinner"></span> Running…
           } @else {
-            <app-icon name="play" /> RUN
+            <app-icon name="play" /> Check design
           }
         </button>
       </header>
 
       <div class="pg-body">
-        <aside class="pg-palette"><app-palette /></aside>
+        <aside class="pg-palette">
+          <app-palette (place)="canvas.place($event); closeDrawers()" />
+        </aside>
 
         <section class="pg-canvas-area" #canvasArea>
           <app-cost-indicator class="cost-overlay" />
@@ -56,10 +99,9 @@
           @if (result(); as res) {
             <app-results-dialog
               [result]="res"
+              [aiAvailable]="aiAvailable() && store.nodes().length > 0"
+              (aiReview)="closeResult(); openAiReview()"
               [best]="best()"
-              [nodeCount]="store.nodes().length"
-              [edgeCount]="store.edges().length"
-              [costPerHr]="currentCost()"
               [nextLevelId]="nextLevelId()"
               (dismiss)="closeResult()"
               (next)="goToLevel($event)"
@@ -67,22 +109,26 @@
           }
 
           @if (aiReviewOpen() && store.level(); as lvl) {
-            @defer (on immediate) {
-              <app-ai-review-panel
-                [levelId]="lvl.id"
-                [canvasEmpty]="store.nodes().length === 0"
-                (closed)="aiReviewOpen.set(false)"
-              />
-            }
+            <app-ai-review-panel
+              [save]="saveForReview"
+              [levelId]="lvl.id"
+              [canvasEmpty]="store.nodes().length === 0"
+              (closed)="aiReviewOpen.set(false)"
+            />
           }
         </section>
 
         <aside class="pg-context">
-          <app-context-panel [aiAvailable]="aiAvailable()" (aiReview)="openAiReview()" />
+          <app-context-panel />
         </aside>
 
         <!-- Scrim behind an open drawer on narrow viewports (T054). -->
-        <button type="button" class="drawer-scrim" (click)="closeDrawers()" aria-label="Close panel"></button>
+        <button
+          type="button"
+          class="drawer-scrim"
+          (click)="closeDrawers()"
+          aria-label="Close panel"
+        ></button>
       </div>
     </div>
   }

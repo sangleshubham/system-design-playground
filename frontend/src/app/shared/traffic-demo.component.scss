@@ -1,0 +1,95 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+figure {
+  margin: 0;
+}
+svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+text {
+  font:
+    650 16px 'DM Sans',
+    sans-serif;
+  paint-order: stroke;
+  stroke: var(--surface-0);
+  stroke-width: 5px;
+}
+.rate {
+  font: 600 14px var(--mono);
+  fill: var(--accent-text);
+}
+.packet {
+  fill: #ff5826;
+  stroke: var(--surface-0);
+  stroke-width: 1.5;
+  offset-path: path('M80 286 L248 202 424 114 600 202');
+  animation: route 6s infinite linear;
+}
+figure:not(.offline) .lower {
+  offset-path: path('M80 286 L248 202 424 290 600 202');
+}
+.down {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+.paused .packet {
+  animation-play-state: paused;
+}
+@keyframes route {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+  margin: 12px auto 0;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  font-weight: 650;
+  border-radius: 7px;
+  color: var(--ink);
+}
+button:hover {
+  background: var(--surface-1);
+  border-color: var(--border-strong);
+}
+.control {
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  flex: none;
+}
+.fail {
+  padding: 6px 11px;
+  white-space: nowrap;
+}
+@media (max-width: 570px) {
+  figcaption {
+    font-size: 12px;
+    gap: 7px;
+    line-height: 1.2;
+  }
+  text {
+    font-size: 20px;
+  }
+  .rate {
+    font-size: 18px;
+  }
+}

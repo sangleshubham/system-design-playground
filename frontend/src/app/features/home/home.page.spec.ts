@@ -1,3 +1,4 @@
+import { ContentApi } from '../../core/api/content.api';
 import { describe, it, expect } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -13,7 +14,11 @@ function textOf(el: HTMLElement): string {
 function setup(home: HomeView) {
   TestBed.configureTestingModule({
     imports: [HomePage],
-    providers: [provideRouter([]), { provide: ProgressApi, useValue: { getProgress: () => of(home) } }],
+    providers: [
+      provideRouter([]),
+      { provide: ContentApi, useValue: { getMap: () => of({ acts: [] }) } },
+      { provide: ProgressApi, useValue: { getProgress: () => of(home) } },
+    ],
   });
   const fixture = TestBed.createComponent(HomePage);
   fixture.detectChanges();

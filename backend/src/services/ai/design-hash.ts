@@ -1,26 +1,24 @@
-/**
- * Canonical design hash (data-model.md § designHash, research R5). Two designs that
- * describe the same architecture — regardless of node/edge ordering, canvas position,
- * or notes — produce the same sha256, so the review cache is content-addressed.
- *
- * Canonicalization:
- *   1. nodes → { componentId, displayName } sorted by node id (positions & notes excluded)
- *   2. edges → "sourceNodeId->targetNodeId" sorted lexically
- *   3. JSON.stringify({ nodes, edges }) → sha256 hex
- */
 import { createHash } from 'node:crypto';
-import type { DesignEdge, DesignNode } from '../../models/index.js';
+import type { DesignEdge, DesignNode, Level } from '../../models/index.js';
 
-export function designHash(nodes: DesignNode[], edges: DesignEdge[]): string {
+/**
+ * Version the cache without touching existing rows. Layout and sticky notes stay local.
+ * Component notes are part of the review, so editing them must invalidate the advice.
+ * Include depth even when both requests go to the very same Flash model.
+ */
+export function designHash(
+  nodes: DesignNode[],
+  edges: DesignEdge[],
+  context?: { level: Level; model: string; effort: string },
+): string {
   const canonicalNodes = nodes
     .slice()
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .map((n) => ({ componentId: n.componentId, displayName: n.displayName }));
-
+    .map(({ id, componentId, displayName, note }) => [id, componentId, displayName, note]);
   const canonicalEdges = edges
-    .map((e) => `${e.sourceNodeId}->${e.targetNodeId}`)
+    .map(({ sourceNodeId, targetNodeId }) => JSON.stringify([sourceNodeId, targetNodeId]))
     .sort();
-
-  const canonical = JSON.stringify({ nodes: canonicalNodes, edges: canonicalEdges });
-  return createHash('sha256').update(canonical).digest('hex');
+  return createHash('sha256')
+    .update(JSON.stringify(['coach-v2', context, canonicalNodes, canonicalEdges]))
+    .digest('hex');
 }

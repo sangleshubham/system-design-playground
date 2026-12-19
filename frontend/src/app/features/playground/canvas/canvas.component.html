@@ -1,6 +1,7 @@
 <f-flow
   fDraggable
   [fDraggableDisabled]="locked()"
+  (fNodesRendered)="restoreViewport()"
   (fCreateNode)="onCreateNode($event)"
   (fCreateConnection)="onCreateConnection($event)"
   (fMoveNodes)="onMoveNodes($event)"
@@ -9,11 +10,15 @@
   (fDragEnded)="onDragEnded()"
   (contextmenu)="onCanvasContextMenu($event)"
 >
-  <f-canvas fZoom [fZoomMinimum]="0.25" [fZoomMaximum]="2.5" (fCanvasChange)="onCanvasTransformChange()">
-    <f-background>
-      <f-circle-pattern [color]="dotColor()" [radius]="1.4" />
-    </f-background>
-
+  <f-background>
+    <f-circle-pattern color="var(--canvas-dot)" [radius]="20" />
+  </f-background>
+  <f-canvas
+    fZoom
+    [fZoomMinimum]="0.25"
+    [fZoomMaximum]="2.5"
+    (fCanvasChange)="onCanvasTransformChange()"
+  >
     @for (node of nodes(); track node.id) {
       <!-- fDragHandle is required: since @foblex/flow v19 a node only drags when the
            pointerdown lands inside an .f-drag-handle element; fNode alone never moves. -->
@@ -26,11 +31,20 @@
         [fNodeDraggingDisabled]="locked()"
         class="node-host"
         [class.selected]="isNodeSelected(node.id)"
+        [class.highlight]="pending()?.id === node.id || activeIds().has(node.id)"
+        [class.faded]="step() && !activeIds().has(node.id)"
+        [attr.tabindex]="pending() ? 0 : null"
+        (keydown.enter)="finishLink($event, node.id)"
+        (click)="finishLink($event, node.id)"
         [class.shake]="shakeNodeId() === node.id"
         (contextmenu)="onItemContextMenu($event, node.id)"
       >
         <app-design-node
           [node]="node"
+          [portrait]="portrait()"
+          [class.seeking-in]="pending()?.side === 'out' && pending()?.id !== node.id"
+          [class.seeking-out]="pending()?.side === 'in' && pending()?.id !== node.id"
+          (port)="choosePort(node.id, $event)"
           [component]="store.component(node.componentId)"
           (rename)="store.renameNode(node.id, $event)"
           (noteChange)="store.setNodeNote(node.id, $event)"
@@ -60,7 +74,11 @@
         [fSourceId]="edge.sourceNodeId + '__out'"
         [fTargetId]="edge.targetNodeId + '__in'"
         fType="segment"
-      />
+        [fReassignDisabled]="true"
+        [class.flowing]="via().has(edge.id)"
+      >
+        <f-connection-marker-arrow />
+      </f-connection>
     }
 
     <!-- Required for drag-to-connect: FCreateConnectionSession.begin() refuses to
@@ -69,8 +87,69 @@
   </f-canvas>
 
   <!-- Overview minimap, bottom-right (T067). -->
-  <f-minimap class="minimap" [fNodeRenderLimit]="120" />
+  @if (nodes().length + stickyNotes().length > 6) {
+    <f-minimap class="minimap" [fNodeRenderLimit]="120" />
+  }
 </f-flow>
+
+@if (!locked() && !nodes().length && !stickyNotes().length) {
+  <div class="start">
+    <h2>Where does the request start?</h2>
+    <p>Pick a component or drag one onto the canvas.</p>
+    <button type="button" (click)="place('client')">
+      <app-icon name="tile-client" /> Add Client <app-icon name="plus" />
+    </button>
+  </div>
+}
+
+@if (step()) {
+  <div class="trace">
+    <button
+      type="button"
+      [disabled]="hop() === 0"
+      (click)="hop.set(hop() - 1)"
+      aria-label="Previous hop"
+    >
+      <app-icon name="back" />
+    </button>
+    <div class="summary" aria-live="polite">
+      <span>Step {{ hop() + 1 }} / {{ trace().length }}</span>
+      <strong [title]="stepNames()">{{ stepNames() }}</strong>
+    </div>
+    <button
+      type="button"
+      class="forward"
+      [disabled]="hop() + 1 === trace().length"
+      (click)="hop.set(hop() + 1)"
+      aria-label="Next hop"
+    >
+      <app-icon name="back" />
+    </button>
+    <button type="button" (click)="tracing.set(null)" aria-label="End trace">
+      <app-icon name="close" />
+    </button>
+  </div>
+} @else if (edges().length && !pending()) {
+  <button
+    type="button"
+    class="trace-trigger"
+    (click)="startTrace()"
+    title="Follow each connection from the Client or first link"
+  >
+    <app-icon name="play" /> Trace flow
+  </button>
+}
+
+@if (pending()) {
+  <div class="tip" role="status">
+    Pick the {{ pending()?.side === 'out' ? 'destination' : 'source' }} component
+    <button type="button" (click)="pending.set(null)" aria-label="Cancel connection">
+      <app-icon name="close" />
+    </button>
+  </div>
+} @else if (nodes().length >= 2 && !edges().length && !locked()) {
+  <div class="tip hint">Tap or drag from a solid dot to a hollow dot to connect.</div>
+}
 
 <!-- Visual-only alignment guides while dragging (US5). Rendered OUTSIDE <f-flow> because
      f-canvas projects only fNode/fConnection children; the host feeds canvas-space guides plus the

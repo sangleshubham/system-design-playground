@@ -2,11 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { designHash } from '../../src/services/ai/design-hash.js';
 import type { DesignEdge, DesignNode } from '../../src/models/index.js';
 
-function n(
-  id: string,
-  componentId: string,
-  overrides: Partial<DesignNode> = {},
-): DesignNode {
+function n(id: string, componentId: string, overrides: Partial<DesignNode> = {}): DesignNode {
   return { id, componentId, displayName: '', note: '', x: 0, y: 0, ...overrides };
 }
 
@@ -37,9 +33,9 @@ describe('designHash canonicalization', () => {
     expect(designHash(moved, EDGES)).toBe(designHash(NODES, EDGES));
   });
 
-  it('excludes learner notes', () => {
+  it('tracks edits to the node notes sent to the coach', () => {
     const annotated = NODES.map((node) => ({ ...node, note: 'some intent note' }));
-    expect(designHash(annotated, EDGES)).toBe(designHash(NODES, EDGES));
+    expect(designHash(annotated, EDGES)).not.toBe(designHash(NODES, EDGES));
   });
 
   it('changes when a node is renamed (displayName participates)', () => {

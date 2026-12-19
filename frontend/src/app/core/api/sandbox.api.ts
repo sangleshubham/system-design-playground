@@ -19,8 +19,8 @@ export class SandboxApi {
     return this.http.get<SandboxSummary[]>('/api/v1/sandbox/designs');
   }
 
-  create(name: string): Observable<Design> {
-    return this.http.post<Design>('/api/v1/sandbox/designs', { name });
+  create(name: string, graph?: Pick<Design, 'nodes' | 'edges' | 'notes'>): Observable<Design> {
+    return this.http.post<Design>('/api/v1/sandbox/designs', { name, graph });
   }
 
   get(id: string): Observable<Design> {

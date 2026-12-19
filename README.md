@@ -1,12 +1,16 @@
 # System Design Playground
 
-A personal, single-user, gamified system design practice site. Drag infrastructure
-components from a categorized palette onto a pan/zoom canvas, wire them into directed
-data flows, watch a mission checklist auto-verify in real time, then press **RUN** for a
-rule-based five-dimension score (Missions, Flow, Topology, Efficiency, Resilience; pass
-≥ 90) that unlocks the next level. Supporting surfaces: a challenge map grouped into
-Acts with sequential unlocking, autosave/resume with a home view, and a free-form
-sandbox.
+Build a system diagram and trace requests through it one hop at a time. A private
+access key saves work without email or a password. All 57 challenges are open.
+The sandbox includes editable examples for load balancing, cache-aside reads
+and background jobs.
+
+**Check design** scores the saved diagram locally on the server. The score reflects
+required mission coverage, reachability, routing, cost, latency and resilience.
+Passing requires all mandatory missions, connected components, valid routing
+and redundancy, and at least 90 points. Bonus missions are optional.
+Cost and latency are teaching estimates. The trace follows graph edges and
+groups branches by hop count.
 
 - **Frontend**: Angular 20 (standalone components, Signals), `@foblex/flow` canvas
 - **Backend**: Express 5 + `better-sqlite3` + `zod`, deterministic scoring rule engine
@@ -25,13 +29,26 @@ Design docs live under [`specs/001-system-design-playground/`](specs/001-system-
 
 ```bash
 # Terminal 1 — Express API on :3000 (seeds + validates content JSON on boot)
-cd backend && npm install && npm run dev
+cd backend && npm install && touch .env && npm run dev
 
-# Terminal 2 — Angular dev server on :4200 (proxies /api → :3000)
+# Terminal 2 — Angular dev server on :8000 (proxies /api → :3000)
 cd frontend && npm install && npm start
 ```
 
-Open http://localhost:4200.
+Open http://localhost:8000.
+
+## Optional AI review
+
+Set `DEEPSEEK_API_KEY` in `backend/.env` to enable feedback. Keep this file
+private. The app works without a provider key. When requested, the server sends
+the challenge, a summary of the graph, labels and component notes to DeepSeek.
+Keep secrets out of your designs. Layout and sticky notes are omitted.
+
+Flash explains one concrete change. Deep review adds a trade-off and a test.
+Both default to `deepseek-flash`. Flash disables thinking and Deep defaults to
+low reasoning effort. Override with `DEEPSEEK_MODEL`, `DEEPSEEK_DEEP_MODEL`
+and `DEEPSEEK_REASONING_EFFORT` if needed. Reviews are cached separately
+per workspace, challenge, diagram and review configuration.
 
 ## Tests & lint
 
@@ -44,6 +61,23 @@ npm run lint      # eslint in both projects
 cd backend  && npm run lint && npm test
 cd frontend && npm run lint && npm test
 ```
+
+## Recorded browser walkthrough
+
+After building, run the following from the repository root with Node 22.
+The script starts a temporary local server with an in-memory database and
+creates new keys for desktop and touch walkthroughs. It checks navigation,
+filters, wiring, scoring, request tracing, sandbox examples and saved state.
+
+```bash
+npm install --prefix /tmp/playground-browser playwright
+/tmp/playground-browser/node_modules/.bin/playwright install chromium
+NODE_PATH=/tmp/playground-browser/node_modules RECORD=1 WALKTHROUGH_DIR=/tmp/playground-recording node scripts/walkthrough.mjs
+```
+
+To include two billable model reviews and a cache hit, also set
+`REVIEW_LIVE=1` and supply `DEEPSEEK_API_KEY` in the process environment.
+Leave both out for the standard offline checks.
 
 ## Production build & run
 
@@ -70,7 +104,7 @@ in [`backend/src/models/index.ts`](backend/src/models/index.ts) and documented i
 |---|---|
 | `id` | e.g. `"level-13"` (unique) |
 | `actId` | must reference an act in `acts.json` |
-| `order` | **global 1-based; must stay unique and contiguous from 1** — this defines the unlock chain |
+| `order` | **global 1-based; must stay unique and contiguous from 1** — used for navigation |
 | `title`, `summary`, `narrative` | card title, one-line summary, and markdown story |
 | `difficulty` | `easy` \| `medium` \| `hard` \| `expert` \| `legendary` |
 | `objectives` | learning-objective chips (strings) |
@@ -87,7 +121,7 @@ in [`backend/src/models/index.ts`](backend/src/models/index.ts) and documented i
 - `{ "kind": "connect", "fromComponentId": "client", "toComponentId": "cdn", "label": "Route the client through the CDN" }`
   — satisfied when an edge runs from a `from`-type node to a `to`-type node (matched by
   component **type**, so renamed nodes still count). Add `"bonus": true` to make a
-  mission score-only (never blocks completion).
+  mission optional.
 
 **Topology rule kinds** (start at 100, deduct per violation):
 
@@ -96,7 +130,7 @@ in [`backend/src/models/index.ts`](backend/src/models/index.ts) and documented i
 
 **Resilience rule kinds**:
 
-- `{ "kind": "no-spof", "componentId": "...", "message": "..." }` — requires ≥ 2 instances.
+- `{ "kind": "no-spof", "componentId": "...", "message": "..." }` — requires two reachable instances with the required incoming and outgoing connections.
 - `{ "kind": "requires-companion", "componentId": "...", "companionComponentId": "...", "message": "..." }`
   — e.g. a message queue that needs a connected dead-letter queue.
 

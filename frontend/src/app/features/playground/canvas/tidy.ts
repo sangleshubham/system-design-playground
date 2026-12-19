@@ -6,18 +6,25 @@
 import dagre from '@dagrejs/dagre';
 import type { DesignEdge, DesignNode } from '../../../core/models.js';
 
-const NODE_WIDTH = 180;
-const NODE_HEIGHT = 68;
+export const NODE_WIDTH = 184;
+export const NODE_HEIGHT = 84;
 
 export function tidyLayout(
   nodes: DesignNode[],
   edges: DesignEdge[],
+  portrait = false,
 ): Map<string, { x: number; y: number }> {
   const positions = new Map<string, { x: number; y: number }>();
   if (nodes.length === 0) return positions;
 
   const g = new dagre.graphlib.Graph();
-  g.setGraph({ rankdir: 'LR', nodesep: 36, ranksep: 90, marginx: 24, marginy: 24 });
+  g.setGraph({
+    rankdir: portrait ? 'TB' : 'LR',
+    nodesep: 36,
+    ranksep: portrait ? 44 : 90,
+    marginx: 24,
+    marginy: 24,
+  });
   g.setDefaultEdgeLabel(() => ({}));
 
   const ids = new Set(nodes.map((n) => n.id));

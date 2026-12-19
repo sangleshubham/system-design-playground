@@ -1,8 +1,19 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { ProgressApi } from '../../core/api/progress.api.js';
-import { ProgressBar } from '../../shared/progress-bar.component.js';
+import { AppIcon } from '../../shared/app-icon.component';
+import { ContentApi } from '../../core/api/content.api';
+import { DifficultyBadge } from '../../shared/difficulty-badge.component';
+import { LevelCardComponent } from '../lab-map/level-card.component';
+import type { MapLevelCard } from '../../core/models';
 import type { HomeView } from '../../core/models.js';
 
 /**
@@ -14,7 +25,7 @@ import type { HomeView } from '../../core/models.js';
   selector: 'app-home-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ProgressBar],
+  imports: [RouterLink, AppIcon, DifficultyBadge, LevelCardComponent],
   templateUrl: './home.page.html',
   styleUrl: './home.page.scss',
 })
@@ -27,7 +38,22 @@ export class HomePage {
   readonly continueCard = computed(() => this.home()?.continue ?? null);
   readonly recommended = computed(() => this.home()?.recommendedNext ?? null);
 
+  readonly levels = signal<MapLevelCard[]>([]);
+  readonly peek = signal<MapLevelCard | null>(null);
+  readonly topic = computed(() =>
+    this.levels().find((l) => l.id === (this.continueCard() ?? this.recommended())?.levelId),
+  );
+  readonly suggested = computed(() =>
+    this.levels()
+      .filter((l) => l.status !== 'completed' && l.id !== this.topic()?.id)
+      .slice(0, 4),
+  );
+
   constructor() {
+    inject(ContentApi)
+      .getMap()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((m) => this.levels.set(m.acts.flatMap((a) => a.levels)));
     this.progressApi
       .getProgress()
       .pipe(takeUntilDestroyed(this.destroyRef))

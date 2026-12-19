@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { loadAiConfig } from '../../src/config/ai.config.js';
 import { createDeepSeekClient, type ChatMessage } from '../../src/services/ai/deepseek.client.js';
 import {
   AiAuthFailedError,
@@ -38,9 +39,22 @@ function hangingFetch() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe('deepseek.client', () => {
+  it('defaults both modes to the rolling Flash alias and supports an explicit override', () => {
+    vi.stubEnv('DEEPSEEK_MODEL', '');
+    vi.stubEnv('DEEPSEEK_DEEP_MODEL', '');
+    vi.stubEnv('DEEPSEEK_REASONING_EFFORT', '');
+    const config = loadAiConfig();
+    expect(config.model).toBe('deepseek-flash');
+    expect(config.deepModel).toBe(config.model);
+    expect(config.reasoningEffort).toBe('low');
+    vi.stubEnv('DEEPSEEK_DEEP_MODEL', 'other-model');
+    expect(loadAiConfig().deepModel).toBe('other-model');
+  });
+
   it('maps content, reasoning-discard flag, and usage on success', async () => {
     const fetchMock = stubFetch(async () => ({
       ok: true,
@@ -59,7 +73,10 @@ describe('deepseek.client', () => {
     expect(res.latencyMs).toBeGreaterThanOrEqual(0);
 
     // Request shape: thinking enabled, reasoning_effort, stream false, bearer auth, NO samplers (R1).
-    const [url, init] = fetchMock.mock.calls[0] as [string, { headers: Record<string, string>; body: string }];
+    const [url, init] = fetchMock.mock.calls[0] as [
+      string,
+      { headers: Record<string, string>; body: string },
+    ];
     expect(url).toBe('https://api.deepseek.test/chat/completions');
     expect(init.headers.Authorization).toBe('Bearer test-key');
     const body = JSON.parse(init.body);
@@ -71,6 +88,17 @@ describe('deepseek.client', () => {
     expect(body.top_p).toBeUndefined();
     expect(body.presence_penalty).toBeUndefined();
     expect(body.frequency_penalty).toBeUndefined();
+  });
+
+  it('requests short JSON with thinking disabled for quick checks', async () => {
+    const fetchMock = stubFetch(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+    await createDeepSeekClient(CONFIG).complete({ ...baseReq(), reasoningEffort: 'none' });
+    const init = fetchMock.mock.calls[0]![1] as { body: string };
+    const body = JSON.parse(init.body);
+    expect(body.thinking).toEqual({ type: 'disabled' });
+    expect(body.reasoning_effort).toBeUndefined();
+    expect(body.max_tokens).toBe(256);
+    expect(body.response_format).toEqual({ type: 'json_object' });
   });
 
   it('defaults missing usage/content to safe values', async () => {

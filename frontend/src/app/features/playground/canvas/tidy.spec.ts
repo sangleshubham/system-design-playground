@@ -26,15 +26,45 @@ describe('tidyLayout', () => {
     }
   });
 
+  it('keeps the request path top-to-bottom on phones', () => {
+    const nodes = [node('a', 'client'), node('b', 'cdn')];
+    const positions = tidyLayout(nodes, [{ id: 'ab', sourceNodeId: 'a', targetNodeId: 'b' }], true);
+    expect(positions.get('a')!.x).toBe(positions.get('b')!.x);
+    expect(positions.get('a')!.y).toBeLessThan(positions.get('b')!.y);
+  });
+
   it('applying a tidy layout via the store commits once and preserves edges', () => {
     const store = new PlaygroundStore();
     const components: Component[] = [
-      { id: 'client', name: 'Client', tech: '', category: 'user', description: '', costPerHr: 0, latencyMs: 0, icon: 'user' },
-      { id: 'cdn', name: 'CDN', tech: '', category: 'networking', description: '', costPerHr: 0, latencyMs: 0, icon: 'networking' },
+      {
+        id: 'client',
+        name: 'Client',
+        tech: '',
+        category: 'user',
+        description: '',
+        costPerHr: 0,
+        latencyMs: 0,
+        icon: 'user',
+      },
+      {
+        id: 'cdn',
+        name: 'CDN',
+        tech: '',
+        category: 'networking',
+        description: '',
+        costPerHr: 0,
+        latencyMs: 0,
+        icon: 'networking',
+      },
     ];
     store.setCatalog(components);
     const design: Design = {
-      id: 'd', levelId: 'l', name: null, revealedHintCount: 0, updatedAt: '', notes: [],
+      id: 'd',
+      levelId: 'l',
+      name: null,
+      revealedHintCount: 0,
+      updatedAt: '',
+      notes: [],
       nodes: [node('a', 'client'), node('b', 'cdn')],
       edges: [{ id: 'e1', sourceNodeId: 'a', targetNodeId: 'b' }],
     };

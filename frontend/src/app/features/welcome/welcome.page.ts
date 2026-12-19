@@ -1,6 +1,18 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  signal,
+  viewChild,
+  ElementRef,
+  effect,
+} from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { AppIcon } from '../../shared/app-icon.component';
+import { TrafficDemo } from '../../shared/traffic-demo.component';
+import { Starters } from '../../shared/starters.component';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { Router, ActivatedRoute } from '@angular/router';
 import { AuthApi } from '../../core/api/auth.api.js';
 import { KeyService } from '../../core/key.service.js';
 import { canonicalKey, groupKey } from '../../core/key-format.js';
@@ -18,7 +30,7 @@ type View = 'choice' | 'reveal';
   selector: 'app-welcome-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [],
+  imports: [AppIcon, TrafficDemo, Starters],
   templateUrl: './welcome.page.html',
   styleUrl: './welcome.page.scss',
 })
@@ -26,6 +38,33 @@ export class WelcomePage {
   private readonly auth = inject(AuthApi);
   private readonly keys = inject(KeyService);
   private readonly router = inject(Router);
+
+  private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('gate');
+  private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
+  readonly destination = signal('');
+  readonly copyError = signal(false);
+  constructor() {
+    effect(() => {
+      if (this.params()?.has('enter') && this.dialog()) this.open(true);
+    });
+  }
+
+  open(enter: boolean, id = '') {
+    this.destination.set(id);
+    this.enterOpen.set(enter);
+    this.enterError.set(null);
+    this.view.set(!enter && this.revealedKey() ? 'reveal' : 'choice');
+    this.dialog()?.nativeElement.showModal();
+  }
+
+  close() {
+    if (this.params()?.has('enter')) void this.router.navigate(['/welcome'], { replaceUrl: true });
+  }
+
+  private start() {
+    const id = this.destination();
+    void this.router.navigate(id === 'lab' ? ['/lab'] : id ? ['/playground', id] : ['/']);
+  }
 
   readonly view = signal<View>('choice');
   readonly enterOpen = signal(false);
@@ -59,20 +98,21 @@ export class WelcomePage {
     });
   }
 
-  /** Instant (<100 ms) local copy confirmation; the async clipboard write rides behind it. */
-  copyKey(): void {
-    const key = this.revealedKey();
-    this.copied.set(true);
-    setTimeout(() => this.copied.set(false), 1500);
-    void navigator.clipboard?.writeText(key).catch(() => {
-      /* Clipboard may be blocked; the key is still visible to copy manually. */
-    });
+  async copyKey(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.revealedKey());
+      this.copied.set(true);
+      this.copyError.set(false);
+      setTimeout(() => this.copied.set(false), 1800);
+    } catch {
+      this.copyError.set(true);
+    }
   }
 
   /** Persist the revealed key only after the user confirms they saved it, then enter the app. */
   acknowledgeAndStart(): void {
     this.keys.setKey(canonicalKey(this.revealedKey()));
-    void this.router.navigate(['/']);
+    this.start();
   }
 
   toggleEnter(): void {
@@ -100,7 +140,7 @@ export class WelcomePage {
       next: () => {
         this.keys.setKey(candidate);
         this.checking.set(false);
-        void this.router.navigate(['/']);
+        this.start();
       },
       error: (err: unknown) => {
         this.checking.set(false);
@@ -110,7 +150,9 @@ export class WelcomePage {
         } else if (err instanceof HttpErrorResponse && err.status === 429) {
           this.enterError.set('Too many attempts. Please wait a minute and try again.');
         } else {
-          this.enterError.set('Could not reach the server. Please check your connection and retry.');
+          this.enterError.set(
+            'Could not reach the server. Please check your connection and retry.',
+          );
         }
       },
     });
@@ -118,7 +160,8 @@ export class WelcomePage {
 
   private messageFor(err: unknown, fallback: string): string {
     if (err instanceof HttpErrorResponse) {
-      if (err.status === 429) return 'Too many new keys from here. Please wait a minute and try again.';
+      if (err.status === 429)
+        return 'Too many new keys from here. Please wait a minute and try again.';
       const body = err.error as ApiErrorBody | null;
       return body?.error?.message ?? fallback;
     }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { evaluateDesign, PASS_THRESHOLD, WEIGHTS } from '../../src/services/scoring/index.js';
-import { componentsById, level } from './fixtures.js';
+import { componentsById, level, edge, node } from './fixtures.js';
 import { level1Solution } from '../helpers.js';
 
 const level1 = level('level-1');
@@ -9,7 +9,7 @@ const catalog = componentsById();
 describe('scoring total (level-1)', () => {
   it('empty canvas yields a valid low score and never crashes', () => {
     const r = evaluateDesign({ level: level1, nodes: [], edges: [], componentsById: catalog });
-    expect(r.total).toBeLessThan(PASS_THRESHOLD);
+    expect(r.total).toBe(0);
     expect(r.passed).toBe(false);
     expect(r.feedback).toHaveLength(5);
   });
@@ -58,5 +58,50 @@ describe('scoring total (level-1)', () => {
     });
     expect(r.scores.resilience).toBeLessThan(100);
     expect(r.passed).toBe(r.total >= 90);
+  });
+});
+
+describe('required coverage and architectural gates', () => {
+  it('does not give a short Pastebin entry path a near-passing score', () => {
+    const client = node('client');
+    const lb = node('load-balancer');
+    const limiter = node('rate-limiter');
+    const result = evaluateDesign({
+      level: level('level-13'),
+      nodes: [client, lb, limiter],
+      edges: [edge(client, lb), edge(lb, limiter)],
+      componentsById: catalog,
+    });
+    expect(result.total).toBe(17);
+    expect(Math.max(...Object.values(result.scores))).toBe(20);
+    expect(result.feedback[0].findings.find((f) => f.kind === 'required' && !f.ok)?.message).toBe(
+      'Add two Web Server nodes. Connect Load Balancer → Web Server for both copies.',
+    );
+  });
+
+  it('cannot pass a mostly correct graph with an orphan or a missing required step', () => {
+    const { nodes, edges } = level1Solution();
+    const orphan = node('monitoring', 'unreachable');
+    const withOrphan = evaluateDesign({
+      level: level1,
+      nodes: [...nodes, orphan],
+      edges,
+      componentsById: catalog,
+    });
+    expect(withOrphan.total).toBeLessThan(PASS_THRESHOLD);
+    const extra = Array.from({ length: 12 }, (_, i) => ({
+      id: 'additional-' + i,
+      kind: 'add' as const,
+      componentId: i === 0 ? 'monitoring' : 'client',
+      label: 'Required work',
+    }));
+    const incomplete = evaluateDesign({
+      level: { ...level1, missions: [...level1.missions, ...extra] },
+      nodes,
+      edges,
+      componentsById: catalog,
+    });
+    expect(incomplete.scores.missions).toBeGreaterThan(PASS_THRESHOLD);
+    expect(incomplete.total).toBeLessThan(PASS_THRESHOLD);
   });
 });

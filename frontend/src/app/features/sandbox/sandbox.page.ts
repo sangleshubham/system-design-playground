@@ -49,6 +49,7 @@ export class SandboxPage {
 
   readonly status = signal<Status>('loading');
   readonly name = signal('');
+  readonly paletteOpen = signal(false);
   readonly editingName = signal(false);
 
   private designId = '';
@@ -94,7 +95,9 @@ export class SandboxPage {
           this.status.set('ready');
         },
         error: (err: unknown) => {
-          this.status.set(err instanceof HttpErrorResponse && err.status === 404 ? 'notfound' : 'error');
+          this.status.set(
+            err instanceof HttpErrorResponse && err.status === 404 ? 'notfound' : 'error',
+          );
         },
       });
   }

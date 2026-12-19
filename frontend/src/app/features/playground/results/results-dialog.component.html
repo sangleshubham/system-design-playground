@@ -1,94 +1,76 @@
-<button type="button" class="backdrop" (click)="dismiss.emit()" aria-label="Close results"></button>
-
-<div class="results card shadow-elevated" role="dialog" aria-modal="true" aria-label="Evaluation results">
-  <button type="button" class="close-x" (click)="dismiss.emit()" aria-label="Close">
-    <app-icon name="close" />
-  </button>
-
-  <div class="dial-row">
-    <div class="dial" [class.pass]="result().passed">
-      <svg viewBox="0 0 120 120">
-        <circle class="track" cx="60" cy="60" r="52" />
-        <circle
-          class="value"
-          cx="60"
-          cy="60"
-          r="52"
-          [style.stroke-dasharray]="circumference"
-          [style.stroke-dashoffset]="dashOffset()"
-        />
-      </svg>
-      <div class="dial-label">
-        <span class="total">{{ result().total }}</span>
-        <span class="of">/ 100</span>
-        <span class="grade" [attr.data-grade]="grade()">Grade {{ grade() }}</span>
-      </div>
-    </div>
-    <div class="verdict">
-      @if (result().passed) {
-        <h2 class="pass-title">🎉 Level complete!</h2>
-        <p>You scored {{ result().total }} — above the 90 pass mark.</p>
-      } @else {
-        <h2>Not quite — {{ result().total }}/100</h2>
-        <p>You need 90 to pass. Your canvas is untouched; tweak it and run again.</p>
-      }
-      @if (best() !== null) {
-        <p class="best">Best: {{ best() }}</p>
-      }
-    </div>
-  </div>
-
-  @if (hasStats()) {
-    <div class="stat-tiles">
-      @if (costPerHr() !== null) {
-        <div class="tile">
-          <span class="tile-value">${{ costPerHr()!.toFixed(1) }}</span>
-          <span class="tile-label">Cost/hr</span>
-        </div>
-      }
-      @if (nodeCount() !== null) {
-        <div class="tile">
-          <span class="tile-value">{{ nodeCount() }}</span>
-          <span class="tile-label">Nodes</span>
-        </div>
-      }
-      @if (edgeCount() !== null) {
-        <div class="tile">
-          <span class="tile-value">{{ edgeCount() }}</span>
-          <span class="tile-label">Edges</span>
-        </div>
-      }
-    </div>
-  }
-
-  <div class="dimensions">
-    @for (d of dimensions(); track d.dimension) {
-      <div class="dim">
-        <div class="dim-head">
-          <span class="dim-name">{{ d.label }}</span>
-          <span class="dim-score">{{ d.score }}</span>
-        </div>
-        <div class="bar">
-          <div class="bar-fill" [style.width.%]="d.score"></div>
-        </div>
-        <ul class="findings">
-          @for (f of d.findings; track $index) {
-            <li [class.ok]="f.ok" [class.bad]="!f.ok">
-              <app-icon [name]="f.ok ? 'check' : 'close'" />
-              <span>{{ f.message }}</span>
-            </li>
+<dialog
+  #dialog
+  aria-labelledby="result-heading"
+  [class.pass]="result().passed"
+  (cancel)="$event.preventDefault(); close()"
+  (pointerdown)="$event.target === dialog && close()"
+>
+  <div class="sheet">
+    <header>
+      <h2 id="result-heading">{{ result().passed ? 'Level complete' : 'Design check' }}</h2>
+      <button class="close" type="button" (click)="close()" aria-label="Close results">
+        <app-icon name="close" />
+      </button>
+    </header>
+    <div class="content">
+      <div class="score">
+        <strong>{{ result().total }}</strong> / 100
+        <span>
+          @if (result().passed) {
+            Passed
+          } @else {
+            90 to pass
           }
-        </ul>
+          @if (best() !== null && best()! > result().total) {
+            · Best {{ best() }}
+          }
+        </span>
       </div>
-    }
+      <div class="meter"><i [style.width.%]="result().total"></i></div>
+      <p>{{ summary()?.message }}</p>
+      @if (result().passed) {
+        @if (lesson(); as takeaway) {
+          <h3>What you learned</h3>
+          <p>{{ takeaway }}</p>
+        } @else {
+          <h3>Your design meets this level’s requirements.</h3>
+        }
+      } @else if (steps()[0]; as step) {
+        <h3>Try this next</h3>
+        <p class="focus">{{ step.message }}</p>
+      }
+      <details>
+        <summary>See all checks</summary>
+        <p>
+          Complete all required missions, connect every component and meet the routing and
+          reliability rules. Your score reflects how much you’ve built. Cost and latency also count.
+        </p>
+        @for (check of details(); track $index) {
+          <div class="finding" [class.done]="check.ok">
+            <app-icon [name]="check.ok ? 'check' : 'alert'" />
+            <div>
+              <span>{{ check.kind === 'advice' ? 'Optional consideration' : check.label }}</span>
+              {{ check.message }}
+            </div>
+          </div>
+        }
+      </details>
+    </div>
+    <footer>
+      @if (aiAvailable()) {
+        <button
+          type="button"
+          (click)="aiReview.emit()"
+          title="Send diagram and component notes to DeepSeek for feedback"
+        >
+          <app-icon name="spark" /> AI review
+        </button>
+      }
+      @if (result().passed && nextLevelId()) {
+        <button type="button" class="primary" (click)="onNext()">Next level →</button>
+      } @else {
+        <button type="button" class="primary" (click)="close()">Back to canvas</button>
+      }
+    </footer>
   </div>
-
-  <div class="actions">
-    @if (result().passed && nextLevelId()) {
-      <button type="button" class="btn primary" (click)="onNext()">Next level →</button>
-    }
-    <button type="button" class="btn ghost" (click)="dismiss.emit()">
-      {{ result().passed ? 'Stay here' : 'Revise & re-run' }}
-    </button>
-  </div>
-</div>
+</dialog>

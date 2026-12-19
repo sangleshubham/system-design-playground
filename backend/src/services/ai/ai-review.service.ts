@@ -16,6 +16,7 @@ import type { AiConfig } from '../../config/ai.config.js';
 import type { Component, Level } from '../../models/index.js';
 import {
   AiReviewPayloadSchema,
+  DeepReviewPayloadSchema,
   type AiReview,
   type AiReviewGetResponse,
   type AiReviewPayload,
@@ -23,7 +24,7 @@ import {
 import type { DesignRepo } from '../../db/design.repo.js';
 import type { AiReviewRepo } from '../../db/ai-review.repo.js';
 import type { DeepSeekClient, ChatMessage } from './deepseek.client.js';
-import { buildReviewPrompt } from './review-prompt.js';
+import { buildReviewPrompt, requiredEdit } from './review-prompt.js';
 import { designHash } from './design-hash.js';
 import {
   AiMalformedOutputError,
@@ -74,18 +75,20 @@ function formatZodError(error: z.ZodError): string {
   return error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
 }
 
-type ParseOutcome =
-  | { ok: true; payload: AiReviewPayload }
-  | { ok: false; error: string };
+type ParseOutcome = { ok: true; payload: AiReviewPayload } | { ok: false; error: string };
 
-function parsePayload(content: string): ParseOutcome {
+function parsePayload(content: string, deep = false, focus?: string): ParseOutcome {
   let json: unknown;
   try {
     json = JSON.parse(stripCodeFences(content));
+    if (focus && json && typeof json === 'object') {
+      // A model-generated direction can never override a missing mission edge.
+      json = { ...json, nextStep: focus };
+    }
   } catch (e) {
     return { ok: false, error: `not valid JSON (${(e as Error).message})` };
   }
-  const result = AiReviewPayloadSchema.safeParse(json);
+  const result = (deep ? DeepReviewPayloadSchema : AiReviewPayloadSchema).safeParse(json);
   if (!result.success) return { ok: false, error: formatZodError(result.error) };
   return { ok: true, payload: result.data };
 }
@@ -97,7 +100,11 @@ export function createAiReviewService(deps: AiReviewServiceDeps): AiReviewServic
   const inFlight = new Set<string>();
 
   return {
-    async review(workspaceId: string, level: Level, opts: ReviewOptions = {}): Promise<ReviewResult> {
+    async review(
+      workspaceId: string,
+      level: Level,
+      opts: ReviewOptions = {},
+    ): Promise<ReviewResult> {
       // Not-configured short-circuits before any hash/prompt work (FR-009; hardened in T021).
       if (!config.enabled) throw new AiNotConfiguredError();
 
@@ -111,7 +118,8 @@ export function createAiReviewService(deps: AiReviewServiceDeps): AiReviewServic
         if (nodes.length === 0) throw new DesignEmptyError();
 
         const model = opts.deep ? config.deepModel : config.model;
-        const hash = designHash(nodes, edges);
+        const reasoningEffort = opts.deep ? config.reasoningEffort : 'none';
+        const hash = designHash(nodes, edges, { level, model, effort: reasoningEffort });
 
         // Cache (FR-007): an unchanged design reviewed by the same model is served from the
         // stored row — instant, zero upstream spend. `force` bypasses this to re-generate.
@@ -121,16 +129,19 @@ export function createAiReviewService(deps: AiReviewServiceDeps): AiReviewServic
         }
 
         // buildReviewPrompt throws DesignTooLargeError above the 200-node cap.
-        const messages = buildReviewPrompt({ level, nodes, edges, componentsById });
+        const prompt = { level, nodes, edges, componentsById, deep: opts.deep };
+        const focus = requiredEdit(prompt);
+        const messages = buildReviewPrompt(prompt, focus);
 
         // First attempt.
         let result = await client.complete({
           model,
           messages,
-          reasoningEffort: config.reasoningEffort,
+          reasoningEffort,
           signal: opts.signal,
         });
-        let parsed = parsePayload(result.content);
+        const usage = { ...result.usage, latencyMs: result.latencyMs };
+        let parsed = parsePayload(result.content, opts.deep, focus);
 
         // Exactly one repair retry echoing the error and demanding conformant JSON (FR-011).
         if (!parsed.ok) {
@@ -144,10 +155,13 @@ export function createAiReviewService(deps: AiReviewServiceDeps): AiReviewServic
           result = await client.complete({
             model,
             messages: repairMessages,
-            reasoningEffort: config.reasoningEffort,
+            reasoningEffort,
             signal: opts.signal,
           });
-          parsed = parsePayload(result.content);
+          usage.promptTokens += result.usage.promptTokens;
+          usage.completionTokens += result.usage.completionTokens;
+          usage.latencyMs += result.latencyMs;
+          parsed = parsePayload(result.content, opts.deep, focus);
           if (!parsed.ok) throw new AiMalformedOutputError();
         }
 
@@ -156,18 +170,14 @@ export function createAiReviewService(deps: AiReviewServiceDeps): AiReviewServic
           levelId: level.id,
           designHash: hash,
           model,
-          reasoningEffort: config.reasoningEffort,
+          reasoningEffort,
           payload: parsed.payload,
-          usage: {
-            promptTokens: result.usage.promptTokens,
-            completionTokens: result.usage.completionTokens,
-            latencyMs: result.latencyMs,
-          },
+          usage,
           createdAt: new Date().toISOString(),
         };
 
         // Persist only after a successful, validated call (FR-010); a forced re-run overwrites
-        // the row for this exact key (FR-006). Flash and pro reviews use different keys, so
+        // the row for this exact key (FR-006). Flash and deep reviews use different keys, so
         // they coexist as separate rows (R5).
         reviews.upsertReview(workspaceId, review);
 
@@ -188,7 +198,16 @@ export function createAiReviewService(deps: AiReviewServiceDeps): AiReviewServic
       // hashes, i.e. the design changed since it was last reviewed (contracts/api.md § GET).
       const review =
         nodes.length > 0
-          ? reviews.findLatestForHash(workspaceId, level.id, designHash(nodes, edges))
+          ? reviews.findLatestForHashes(
+              workspaceId,
+              level.id,
+              designHash(nodes, edges, { level, model: config.model, effort: 'none' }),
+              designHash(nodes, edges, {
+                level,
+                model: config.deepModel,
+                effort: config.reasoningEffort,
+              }),
+            )
           : null;
       const stale = review === null && reviews.hasAnyForLevel(workspaceId, level.id);
 

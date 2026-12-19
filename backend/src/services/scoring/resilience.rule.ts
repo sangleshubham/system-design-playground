@@ -1,7 +1,7 @@
 /**
  * Resilience dimension: the level's declared redundancy rules drive the score.
- *  - no-spof:            requires >= 2 instances of a component.
- *  - requires-companion: if the component is present, a companion must exist AND be
+ *  - no-spof:            requires two reachable instances that serve the same required paths.
+ *  - requires-companion: the component and a companion must exist AND be
  *                        connected to it by an edge (either direction).
  * The score is the fraction of declared rules satisfied. In addition, a generic
  * single-point-of-failure advisory finding is surfaced (it does not change the score).
@@ -24,12 +24,25 @@ function componentConnected(g: ResolvedGraph, aComp: string, bComp: string): boo
   });
 }
 
-function ruleSatisfied(rule: ResilienceRule, g: ResolvedGraph): boolean {
+function ruleSatisfied(rule: ResilienceRule, g: ResolvedGraph, level: Level): boolean {
   if (rule.kind === 'no-spof') {
-    return nodesOfComponent(g, rule.componentId).length >= 2;
+    const reachable = reachableFrom(g, clientNodeIds(g));
+    const required = level.missions.filter((m) => !m.bonus && m.kind === 'connect');
+    const replicas = nodesOfComponent(g, rule.componentId).filter((node) => {
+      if (!reachable.has(node.id)) return false;
+      const incoming = (g.in.get(node.id) ?? []).map((id) => g.componentIdByNode.get(id));
+      const outgoing = (g.out.get(node.id) ?? []).map((id) => g.componentIdByNode.get(id));
+      return required.every((m) => {
+        if (m.kind !== 'connect') return true;
+        return (
+          (m.fromComponentId !== node.componentId || outgoing.includes(m.toComponentId)) &&
+          (m.toComponentId !== node.componentId || incoming.includes(m.fromComponentId))
+        );
+      });
+    });
+    return replicas.length >= 2;
   }
   // requires-companion
-  if (nodesOfComponent(g, rule.componentId).length === 0) return true; // vacuously ok
   const companionPresent = nodesOfComponent(g, rule.companionComponentId).length > 0;
   return companionPresent && componentConnected(g, rule.componentId, rule.companionComponentId);
 }
@@ -64,9 +77,17 @@ export function scoreResilience(level: Level, g: ResolvedGraph): RuleResult {
   if (rules.length > 0) {
     let satisfied = 0;
     for (const r of rules) {
-      const ok = ruleSatisfied(r, g);
+      const ok = ruleSatisfied(r, g, level);
       if (ok) satisfied++;
-      findings.push({ ok, message: r.message });
+      const message =
+        !ok && r.kind === 'no-spof' && nodesOfComponent(g, r.componentId).length >= 2
+          ? `Give two ${g.componentsById.get(r.componentId)?.name ?? r.componentId} instances all required incoming and outgoing connections. Both must be reachable from the Client.`
+          : r.message;
+      const action =
+        !ok && r.kind === 'requires-companion'
+          ? `Connect ${g.componentsById.get(r.componentId)?.name ?? r.componentId} and ${g.componentsById.get(r.companionComponentId)?.name ?? r.companionComponentId}. `
+          : '';
+      findings.push({ ok, message: action + message });
     }
     score = Math.round((100 * satisfied) / rules.length);
   } else {
@@ -77,15 +98,14 @@ export function scoreResilience(level: Level, g: ResolvedGraph): RuleResult {
   const spofIds = findGenericSpofs(g);
   if (spofIds.length > 0) {
     const byId = new Map(g.nodes.map((n) => [n.id, n]));
-    const names = spofIds.map((id) => nodeLabel(g, byId.get(id)!));
+    const names = [...new Set(spofIds.map((id) => nodeLabel(g, byId.get(id)!)))];
     findings.push({
       ok: false,
-      message: `Single point of failure: every request depends on ${names.join(
+      kind: 'advice',
+      message: `Single point of failure on at least one path through ${names.join(
         ', ',
       )}. Consider adding redundancy.`,
     });
-  } else if (g.nodes.length > 0) {
-    findings.push({ ok: true, message: 'No single point of failure detected on the critical path.' });
   }
 
   return { score, findings };

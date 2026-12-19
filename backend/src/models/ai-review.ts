@@ -10,37 +10,17 @@ import { z } from 'zod';
 /* Model output payload                                                */
 /* ------------------------------------------------------------------ */
 
-export const AI_DIMENSIONS = [
-  'requirements-fit',
-  'scalability',
-  'reliability',
-  'efficiency',
-  'operability',
-] as const;
-export const AiDimensionNameSchema = z.enum(AI_DIMENSIONS);
-export type AiDimensionName = z.infer<typeof AiDimensionNameSchema>;
-
-export const AiDimensionSchema = z.object({
-  name: AiDimensionNameSchema,
-  score: z.number().int().min(0).max(100),
-  comment: z.string().min(1),
-});
-export type AiDimension = z.infer<typeof AiDimensionSchema>;
-
+const advice = z.string().trim().min(1).max(600);
 export const AiReviewPayloadSchema = z.object({
-  score: z.number().int().min(0).max(100),
-  verdict: z.string().min(1),
-  dimensions: z.array(AiDimensionSchema).length(5),
-  strengths: z.array(z.string().min(1)).min(2),
-  gaps: z.array(z.string().min(1)).min(2),
-  realWorldComparison: z.object({
-    referenceArchitecture: z.string().min(1),
-    matches: z.array(z.string()),
-    differences: z.array(z.string()),
-  }),
-  nextSteps: z.array(z.string().min(1)).min(1),
+  nextStep: advice,
+  why: advice,
 });
-export type AiReviewPayload = z.infer<typeof AiReviewPayloadSchema>;
+export const DeepReviewPayloadSchema = AiReviewPayloadSchema.extend({
+  tradeoff: advice,
+  test: advice,
+});
+export type AiReviewPayload =
+  z.infer<typeof AiReviewPayloadSchema> | z.infer<typeof DeepReviewPayloadSchema>;
 
 /* ------------------------------------------------------------------ */
 /* Persisted record                                                    */
@@ -57,7 +37,7 @@ export interface AiReview {
   levelId: string;
   designHash: string;
   model: string;
-  reasoningEffort: 'high' | 'max';
+  reasoningEffort: 'none' | 'low' | 'high' | 'max';
   payload: AiReviewPayload;
   usage: AiReviewUsage;
   createdAt: string;

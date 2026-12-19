@@ -1,19 +1,22 @@
-<header class="topnav">
-  <a class="brand" routerLink="/">
-    <img class="logo" src="favicon.ico" alt="Logo">
-    <span class="name">System Design Playground</span>
-  </a>
-  <nav class="links">
-    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Home</a>
-    <a routerLink="/lab" routerLinkActive="active">Lab</a>
-    <a routerLink="/sandbox" routerLinkActive="active">Sandbox</a>
-  </nav>
-  <div class="topnav-actions">
+<header class="topnav" [class.editor]="editor()">
+  <div class="nav-inner">
+    <a class="brand" routerLink="/" aria-label="System Design Playground">
+      <app-icon name="layers" />
+      <span>System Design <span class="suffix">Playground</span></span>
+    </a>
     @if (keys.hasKey()) {
-      <div class="workspace-menu" title="Your workspace">
-        <span class="workspace-stub" aria-label="Workspace key">{{ maskedKey() }}</span>
-        <button type="button" class="switch-key" (click)="switchKey()">Switch key</button>
-      </div>
+      <nav aria-label="Main">
+        <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"
+          >Home</a
+        >
+        <a routerLink="/lab" routerLinkActive="active" [class.current]="inLab()">Lab</a>
+        <a routerLink="/sandbox" routerLinkActive="active">Sandbox</a>
+      </nav>
+    } @else {
+      <nav class="guest">
+        <a href="#challenges" (click)="jump($event)">Challenges</a>
+        <a routerLink="/welcome" [queryParams]="{ enter: 1 }"><app-icon name="key" /> Enter key</a>
+      </nav>
     }
     <button
       type="button"
@@ -22,13 +25,31 @@
       [attr.aria-label]="'Switch to ' + (theme.theme() === 'light' ? 'dark' : 'light') + ' theme'"
       title="Toggle theme"
     >
-      {{ theme.theme() === 'light' ? '🌙' : '☀️' }}
+      <app-icon [name]="theme.theme() === 'light' ? 'moon' : 'sun'" />
     </button>
+    @if (keys.hasKey()) {
+      <details
+        class="workspace-menu"
+        #menu
+        tabindex="-1"
+        (keydown.escape)="menu.open = false"
+        (toggle)="copyStatus.set('Copy key')"
+      >
+        <summary aria-label="Workspace key and settings">
+          <app-icon name="key" /> <span class="workspace-stub">{{ maskedKey() }}</span
+          ><app-icon name="down" />
+        </summary>
+        <section class="card shadow-elevated">
+          <h3>Workspace {{ maskedKey() }}</h3>
+          <p>Save your key before switching. Anyone with it can open your designs.</p>
+          <button (click)="copyKey()"><app-icon name="copy" />{{ copyStatus() }}</button>
+          <button type="button" class="switch-key" (click)="switchKey()">
+            <app-icon name="refresh" />Switch key
+          </button>
+        </section>
+      </details>
+    }
   </div>
 </header>
-
-<main class="app-main">
-  <router-outlet />
-</main>
-
+<main class="app-main" #main><router-outlet (activate)="main.scrollTop = 0" /></main>
 <app-toast-host />

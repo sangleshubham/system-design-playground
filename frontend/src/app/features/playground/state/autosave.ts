@@ -8,13 +8,13 @@
  * the canvas (contract: RUN scores the saved design).
  */
 import { DestroyRef, type Signal, effect, inject, signal } from '@angular/core';
-import { type Observable, from, of } from 'rxjs';
+import { type Observable, EMPTY, from, of, shareReplay, switchMap, ignoreElements } from 'rxjs';
 import { catchError, finalize, map, tap } from 'rxjs/operators';
 import type { PlaygroundStore } from './playground.store.js';
 import type { Design } from '../../../core/models.js';
 import { StaleWriteError } from '../../../core/stale-write.js';
 
-export type SaveStatus = 'idle' | 'saving' | 'saved';
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'unsaved';
 
 export const AUTOSAVE_DEBOUNCE_MS = 2000;
 
@@ -40,6 +40,7 @@ export class Autosaver {
   readonly status = signal<SaveStatus>('idle');
   private timer: ReturnType<typeof setTimeout> | null = null;
   private dirty = false;
+  private saving?: Observable<void>;
   // Set while a stale-write conflict is being resolved: no autosave fires until it settles,
   // so the dialog is never raised twice concurrently and no silent retry slips through (T024).
   private paused = false;
@@ -56,7 +57,7 @@ export class Autosaver {
     this.dirty = true;
     this.status.set('saving');
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.persist().subscribe(), this.debounceMs);
+    this.timer = setTimeout(() => this.flush().subscribe(), this.debounceMs);
   }
 
   /** Save now if dirty; returns an observable that completes when the save settles. */
@@ -65,7 +66,10 @@ export class Autosaver {
       clearTimeout(this.timer);
       this.timer = null;
     }
-    if (this.paused) return of(undefined);
+    if (this.paused) return EMPTY;
+    // A check must wait for the actual write, even when the debounce timer
+    // has fired already. Serialize newer edits behind that write.
+    if (this.saving) return this.saving.pipe(switchMap(() => this.flush()));
     return this.dirty ? this.persist() : of(undefined);
   }
 
@@ -81,27 +85,34 @@ export class Autosaver {
     }
     this.dirty = false;
     this.status.set('saving');
-    return this.save().pipe(
+    this.saving = this.save().pipe(
       map(() => undefined),
-      tap({ next: () => this.status.set('saved') }),
+      tap(() => {
+        this.saving = undefined;
+        if (!this.dirty) this.status.set('saved');
+      }),
       catchError((err: unknown) => {
+        this.saving = undefined;
         // Stale write: hand off to the conflict handler and pause autosave until it resolves.
         if (err instanceof StaleWriteError && this.onConflict) {
           this.paused = true;
           this.status.set('idle');
           return from(this.onConflict(err.current)).pipe(
-            map(() => undefined),
-            catchError(() => of(undefined)),
+            ignoreElements(),
+            catchError(() => EMPTY),
             finalize(() => {
               this.paused = false;
             }),
           );
         }
-        // Other errors surface via the HTTP interceptor's toast; keep the stream alive.
-        this.status.set('idle');
-        return of(undefined);
+        // A failed write must never release a check against an older graph.
+        this.dirty = true;
+        this.status.set('unsaved');
+        return EMPTY;
       }),
+      shareReplay({ bufferSize: 1, refCount: false }),
     );
+    return this.saving;
   }
 }
 
@@ -114,7 +125,11 @@ export function createAutosave(
   save: () => Observable<unknown>,
   options: CreateAutosaveOptions = {},
 ): AutosaveHandle {
-  const autosaver = new Autosaver(save, options.debounceMs ?? AUTOSAVE_DEBOUNCE_MS, options.onConflict);
+  const autosaver = new Autosaver(
+    save,
+    options.debounceMs ?? AUTOSAVE_DEBOUNCE_MS,
+    options.onConflict,
+  );
   const destroyRef = inject(DestroyRef);
   let primed = false;
 

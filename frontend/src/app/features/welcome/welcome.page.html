@@ -1,82 +1,90 @@
-<section class="welcome">
-  <div class="panel card shadow-elevated">
-    @if (view() === 'choice') {
-      <header class="intro">
-        <img class="logo" src="favicon.ico" alt="Logo">
-        <h1>System Design Playground</h1>
-        <p>
-          Your work is saved under an anonymous <strong>access key</strong> — no email, no
-          password. Create one to start, or enter a key you already have.
-        </p>
-      </header>
-
-      <div class="actions">
-        <div class="action">
-          <button
-            type="button"
-            class="btn primary block"
-            [disabled]="creating()"
-            (click)="createKey()"
-          >
-            {{ creating() ? 'Creating…' : 'Create a new key' }}
-          </button>
-          <p class="hint">A fresh workspace, ready in one click.</p>
-          @if (createError()) {
-            <p class="error" role="alert">{{ createError() }}</p>
-          }
-        </div>
-
-        <div class="divider"><span>or</span></div>
-
-        <div class="action">
-          <button type="button" class="btn block" (click)="toggleEnter()">I have a key</button>
-          @if (enterOpen()) {
-            <form class="enter" (submit)="$event.preventDefault(); submitKey()">
-              <label for="key-input" class="sr-only">Access key</label>
-              <input
-                id="key-input"
-                class="key-field"
-                type="text"
-                inputmode="latin"
-                autocomplete="off"
-                autocapitalize="characters"
-                spellcheck="false"
-                placeholder="XXXX-XXXX-XXXX"
-                [value]="entryValue()"
-                (input)="onEntryInput($any($event.target).value)"
-                [attr.aria-invalid]="enterError() ? 'true' : null"
-              />
-              <button type="submit" class="btn primary" [disabled]="checking()">
-                {{ checking() ? 'Checking…' : 'Continue' }}
-              </button>
-            </form>
-            @if (enterError()) {
-              <p class="error" role="alert">{{ enterError() }}</p>
-            }
-          }
-        </div>
-      </div>
-    } @else {
-      <header class="intro">
-        <h1>Save your key</h1>
-        <p>This is the only time it's shown. Anyone with this key can open your workspace.</p>
-      </header>
-
-      <div class="reveal">
-        <output class="key-display" aria-label="Your access key">{{ revealedKey() }}</output>
-        <button type="button" class="btn copy" (click)="copyKey()">
-          {{ copied() ? '✓ Copied' : 'Copy' }}
-        </button>
-      </div>
-
-      <p class="warning" role="alert">
-        ⚠ Store it somewhere safe. If you lose this key, your workspace can't be recovered —
-        there is no reset.
-      </p>
-
-      <button type="button" class="btn primary block start" (click)="acknowledgeAndStart()">
-        I saved my key — start designing
+<div class="wrap hero">
+  <section>
+    <div class="eyebrow"><i></i> Interactive architecture lab</div>
+    <h1>Learn system <br />design by <br /><em>building it.</em></h1>
+    <p>Connect components, trace requests, and get feedback as you solve 57 design challenges.</p>
+    <div class="actions">
+      <button class="action hot" (click)="open(false)">
+        Start learning <app-icon name="arrow" />
       </button>
-    }
+      <button class="action" (click)="open(true)">I have a key</button>
+    </div>
+    <small>No sign-up. One private key saves your progress.</small>
+  </section>
+  <app-traffic-demo />
+</div>
+
+<section id="challenges">
+  <div class="wrap">
+    <header>
+      <h2>Start with the fundamentals</h2>
+      <button (click)="open(false, 'lab')">
+        Explore all 57 challenges <app-icon name="arrow" />
+      </button>
+    </header>
+    <app-starters (choose)="open(false, $event)" />
   </div>
 </section>
+
+<dialog
+  #gate
+  aria-labelledby="gate-title"
+  (close)="close()"
+  (pointerdown)="$event.target === gate && gate.close()"
+>
+  <section>
+    <button class="close" (click)="gate.close()" aria-label="Close">
+      <app-icon name="close" />
+    </button>
+    <app-icon name="key" class="big" />
+    @if (enterOpen()) {
+      <h2 id="gate-title">Open your workspace</h2>
+      <p>Enter your private key to pick up where you left off.</p>
+      <form (submit)="$event.preventDefault(); submitKey()">
+        <input
+          aria-label="Access key"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="XXXX-XXXX-XXXX"
+          [value]="entryValue()"
+          (input)="onEntryInput($any($event.target).value)"
+          [attr.aria-invalid]="!!enterError()"
+        />
+        @if (enterError()) {
+          <p role="alert">{{ enterError() }}</p>
+        }
+        <button class="action solid" [disabled]="checking()">
+          {{ checking() ? 'Opening…' : 'Continue' }} <app-icon name="arrow" />
+        </button>
+      </form>
+    } @else if (view() === 'choice') {
+      <h2 id="gate-title">Your own playground</h2>
+      <p>Create a private key to save your diagrams and scores. You can use it on any device.</p>
+      @if (createError()) {
+        <p role="alert">{{ createError() }}</p>
+      }
+      <button class="action solid" (click)="createKey()" [disabled]="creating()">
+        {{ creating() ? 'Creating…' : 'Create a new key' }} <app-icon name="arrow" />
+      </button>
+      <button class="existing" (click)="toggleEnter()">I have a key</button>
+    } @else {
+      <h2 id="gate-title">Save your key</h2>
+      <p>
+        Keep it somewhere private. Anyone with this key can open your workspace. Lost keys can’t be
+        recovered.
+      </p>
+      <div class="reveal">
+        <output class="key-display" aria-label="Your access key">{{ revealedKey() }}</output>
+        <button (click)="copyKey()">
+          <app-icon [name]="copied() ? 'check' : 'copy'" /> {{ copied() ? 'Copied' : 'Copy' }}
+        </button>
+      </div>
+      @if (copyError()) {
+        <p role="alert">Select the key and copy it manually.</p>
+      }
+      <button class="action solid" (click)="acknowledgeAndStart()">
+        I saved my key <app-icon name="arrow" />
+      </button>
+    }
+  </section>
+</dialog>

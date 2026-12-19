@@ -2,11 +2,11 @@
  * Shared graph utilities for the scoring rules. All rules operate on a resolved graph
  * where each node carries its Component (for cost/latency) plus adjacency maps.
  */
-import type { Component, DesignEdge, DesignNode, Level } from '../../models/index.js';
+import type { Component, DesignEdge, DesignNode, Finding, Level } from '../../models/index.js';
 
 export interface RuleResult {
   score: number;
-  findings: { ok: boolean; message: string }[];
+  findings: Finding[];
 }
 
 export interface ScoreInput {

@@ -1,3 +1,5 @@
+import { SERVICE_ICONS } from '../../../shared/icon.registry';
+import { COMPONENT_ICONS } from '../../../shared/component-icon.registry';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -30,7 +32,8 @@ import {
   type ShortcutRouter,
 } from './canvas-shortcuts.js';
 import { NUDGE_COARSE_FACTOR, NUDGE_STEP, PlaygroundStore } from '../state/playground.store.js';
-import { ThemeService } from '../../../core/theme.service.js';
+import { AppIcon } from '../../../shared/app-icon.component.js';
+import { freeSlot, traceHops } from './bench.js';
 import { ToastService } from '../../../core/toast.service.js';
 import { DesignNodeComponent } from './design-node.component.js';
 import { StickyNoteComponent } from './sticky-note.component.js';
@@ -70,8 +73,10 @@ interface PaletteDrop {
   selector: 'app-canvas',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [{ provide: SERVICE_ICONS, useValue: COMPONENT_ICONS }],
   imports: [
     FFlowModule,
+    AppIcon,
     DesignNodeComponent,
     StickyNoteComponent,
     CanvasContextMenuComponent,
@@ -82,7 +87,6 @@ interface PaletteDrop {
 })
 export class CanvasComponent {
   readonly store = inject(PlaygroundStore);
-  private readonly theme = inject(ThemeService);
   private readonly toast = inject(ToastService);
   private readonly hostEl: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly zone = inject(NgZone);
@@ -104,7 +108,30 @@ export class CanvasComponent {
   readonly stickyNotes = this.store.stickyNotes;
   readonly locked = this.store.locked;
 
-  readonly dotColor = signal('#cbd5e1');
+  // Select a portrait layout on narrow devices. Recompute after rotating the device.
+  readonly portrait = signal(window.innerWidth < 600);
+  @HostListener('window:resize')
+  updateOrientation() {
+    this.portrait.set(window.innerWidth < 600);
+  }
+
+  readonly zoomPercent = signal(100);
+  readonly pending = signal<{ id: string; side: 'in' | 'out' } | null>(null);
+  readonly tracing = signal<string | null>(null);
+  readonly hop = signal(0);
+  readonly trace = computed(() => {
+    const id = this.tracing();
+    return id ? traceHops(id, this.nodes(), this.edges()) : [];
+  });
+  readonly step = computed(() => this.trace()[this.hop()]);
+  readonly via = computed(() => this.step()?.via ?? new Set<string>());
+  readonly activeIds = computed(() => new Set(this.step()?.nodes.map((n) => n.id)));
+  readonly stepNames = computed(() =>
+    this.step()
+      ?.nodes.map((n) => n.displayName)
+      .join(', '),
+  );
+
   readonly shakeNodeId = signal<string | null>(null);
   private lastRejectionToken = -1;
 
@@ -176,15 +203,12 @@ export class CanvasComponent {
   }
 
   constructor() {
-    // Keep the background dot color in sync with the active theme (T053).
     effect(() => {
-      this.theme.theme();
-      queueMicrotask(() => {
-        const value = getComputedStyle(document.documentElement)
-          .getPropertyValue('--canvas-dot')
-          .trim();
-        if (value) this.dotColor.set(value);
-      });
+      const port = this.pending();
+      if (port && (this.locked() || !this.nodes().some((n) => n.id === port.id))) {
+        this.pending.set(null);
+      }
+      if (this.tracing() && !this.step()) this.tracing.set(null);
     });
 
     // Surface connection rejections as a toast + a shake on the offending node (T042).
@@ -207,6 +231,51 @@ export class CanvasComponent {
     return this.selectedNodeIds().has(id);
   }
 
+  place(componentId: string | null): void {
+    const canvas = this.canvasCmp();
+    if (!canvas || this.locked()) return;
+    const view = this.toCanvasRect(this.hostEl.nativeElement.getBoundingClientRect(), canvas);
+    if (!view) return;
+    const { position, fit } = freeSlot(
+      view,
+      [...this.nodes(), ...this.stickyNotes()],
+      this.portrait(),
+    );
+    if (componentId) this.store.addNodeFromPalette(componentId, position);
+    else this.store.addStickyNote(position);
+    if (fit) requestAnimationFrame(() => this.fitToView());
+  }
+
+  startTrace(): void {
+    const sources = new Set(this.edges().map((edge) => edge.sourceNodeId));
+    const client = this.nodes().find((n) => n.componentId === 'client' && sources.has(n.id));
+    const start = client?.id ?? this.edges()[0]?.sourceNodeId;
+    if (!start) return;
+    this.pending.set(null);
+    this.clearAllSelection();
+    this.hop.set(0);
+    this.tracing.set(start);
+  }
+
+  choosePort(id: string, side: 'in' | 'out'): void {
+    if (this.locked()) return;
+    this.tracing.set(null);
+    const port = this.pending();
+    if (!port || port.side === side) {
+      this.pending.set(port?.id === id ? null : { id, side });
+      return;
+    }
+    this.pending.set(null);
+    if (side === 'in') this.store.connect(port.id, id);
+    else this.store.connect(id, port.id);
+  }
+
+  finishLink(event: Event, id: string): void {
+    const port = this.pending();
+    if (!port || (event.target as Element).closest('button, input, textarea')) return;
+    this.choosePort(id, port.side === 'in' ? 'out' : 'in');
+  }
+
   onCreateNode(event: FCreateNodeEvent): void {
     const data = event.data as PaletteDrop | undefined;
     const pos = event.dropPosition ?? { x: event.externalItemRect.x, y: event.externalItemRect.y };
@@ -218,6 +287,7 @@ export class CanvasComponent {
   }
 
   onCreateConnection(event: FCreateConnectionEvent): void {
+    this.pending.set(null);
     if (!event.targetId) return;
     const source = this.stripConnector(event.sourceId, OUT);
     const target = this.stripConnector(event.targetId, IN);
@@ -242,6 +312,10 @@ export class CanvasComponent {
 
   @HostListener('document:keydown', ['$event'])
   onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      this.pending.set(null);
+      this.tracing.set(null);
+    }
     this.shortcuts.handleKeydown(event);
   }
 
@@ -282,7 +356,9 @@ export class CanvasComponent {
     if (!canvas) return;
     const els = new Map<string, HTMLElement>();
     const rects = new Map<string, GuideRect>();
-    const hosts = this.hostEl.nativeElement.querySelectorAll<HTMLElement>('.node-host[data-node-id]');
+    const hosts = this.hostEl.nativeElement.querySelectorAll<HTMLElement>(
+      '.node-host[data-node-id]',
+    );
     for (const el of Array.from(hosts)) {
       const id = el.dataset['nodeId'];
       if (!id) continue;
@@ -336,7 +412,8 @@ export class CanvasComponent {
 
     const guidesChanged = !guidesEqual(this.guides(), next);
     const viewport = next.length > 0 ? this.readViewport(canvas) : null;
-    const viewportChanged = viewport !== null && !this.sameViewport(this.guideTransform(), viewport);
+    const viewportChanged =
+      viewport !== null && !this.sameViewport(this.guideTransform(), viewport);
     if (!guidesChanged && !viewportChanged) return;
 
     // Publish inside Angular so the OnPush overlay repaints reliably in this zoned app (the drag
@@ -648,6 +725,27 @@ export class CanvasComponent {
   zoomOut(): void {
     this.zoom()?.zoomOut();
   }
+  private restored = false;
+
+  /** Keep saved coordinates intact, including when reopening a desktop diagram on a phone. */
+  restoreViewport(): void {
+    if (this.restored) return;
+    this.restored = true;
+    const bounds = this.flow()?.getNodesBoundingBox();
+    const host = this.hostEl.nativeElement;
+    if (!bounds || !host.clientWidth) return;
+    if (bounds.width + 48 > host.clientWidth || bounds.height + 48 > host.clientHeight) {
+      this.fitToView();
+    } else if (
+      bounds.x < 16 ||
+      bounds.y < 60 ||
+      bounds.x + bounds.width > host.clientWidth - 16 ||
+      bounds.y + bounds.height > host.clientHeight - 60
+    ) {
+      this.canvasCmp()?.resetScaleAndCenter(false);
+    }
+  }
+
   fitToView(): void {
     const canvas = this.canvasCmp();
     if (!canvas) return;
@@ -675,6 +773,7 @@ export class CanvasComponent {
    * (scale ≤ 1) keep today's padded zoom-out (FR-004/005/006).
    */
   onCanvasTransformChange(): void {
+    this.zoomPercent.set(Math.round((this.canvasCmp()?.getScale() ?? 1) * 100));
     if (!this.fitClampPending) return;
     this.fitClampPending = false;
     const canvas = this.canvasCmp();

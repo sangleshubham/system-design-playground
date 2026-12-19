@@ -295,7 +295,8 @@ export type DesignUpsertRequest = z.infer<typeof DesignUpsertRequestSchema>;
 
 /** Request body for POST /sandbox/designs. */
 export const SandboxCreateRequestSchema = z.object({
-  name: z.string().min(1),
+  name: z.string().trim().min(1),
+  graph: DesignGraphSchema.optional(),
 });
 export type SandboxCreateRequest = z.infer<typeof SandboxCreateRequestSchema>;
 
@@ -319,6 +320,8 @@ export const DimensionSchema = z.enum(DIMENSIONS);
 export type Dimension = z.infer<typeof DimensionSchema>;
 
 export interface Finding {
+  /** Omitted on structural checks and attempts saved before guided feedback. */
+  kind?: 'summary' | 'required' | 'bonus' | 'advice';
   ok: boolean;
   message: string;
 }
