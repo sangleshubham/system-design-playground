@@ -1,7 +1,14 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ContentApi } from '../../core/api/content.api.js';
-import { ProgressBar } from '../../shared/progress-bar.component.js';
+import { AppIcon } from '../../shared/app-icon.component';
 import { LevelCardComponent } from './level-card.component.js';
 import type { Difficulty, MapView } from '../../core/models.js';
 
@@ -12,7 +19,7 @@ const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard', 'expert', 'legenda
   selector: 'app-lab-map-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ProgressBar, LevelCardComponent],
+  imports: [AppIcon, LevelCardComponent],
   templateUrl: './lab-map.page.html',
   styleUrl: './lab-map.page.scss',
 })
@@ -22,6 +29,20 @@ export class LabMapPage {
 
   readonly difficulties = DIFFICULTIES;
   readonly map = signal<MapView | null>(null);
+  readonly symbols = [
+    'layers',
+    'caching',
+    'discussion',
+    'storage',
+    'cube',
+    'messaging',
+    'networking',
+    'key',
+    'tidy',
+    'rack',
+  ];
+  readonly chapter = signal('');
+  readonly status = signal('');
   readonly search = signal('');
   readonly activeDifficulties = signal<ReadonlySet<Difficulty>>(new Set());
 
@@ -36,15 +57,21 @@ export class LabMapPage {
     if (!m) return [];
     const query = this.search().trim().toLowerCase();
     const active = this.activeDifficulties();
-    return m.acts.map((act) => ({
-      ...act,
-      levels: act.levels.filter((level) => {
-        if (active.size > 0 && !active.has(level.difficulty)) return false;
-        if (!query) return true;
-        const haystack = `${level.title} ${level.summary} ${level.objectives.join(' ')}`.toLowerCase();
-        return haystack.includes(query);
-      }),
-    }));
+    const chapter = this.chapter(),
+      status = this.status();
+    return m.acts
+      .filter((a) => !chapter || chapter === a.id)
+      .map((act) => ({
+        ...act,
+        levels: act.levels.filter((level) => {
+          if (status && (status === 'done') !== (level.status === 'completed')) return false;
+          if (active.size > 0 && !active.has(level.difficulty)) return false;
+          if (!query) return true;
+          const haystack =
+            `${level.title} ${level.summary} ${level.objectives.join(' ')}`.toLowerCase();
+          return haystack.includes(query);
+        }),
+      }));
   });
 
   readonly hasResults = computed(() => this.filteredActs().some((act) => act.levels.length > 0));
@@ -54,6 +81,13 @@ export class LabMapPage {
       .getMap()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((map) => this.map.set(map));
+  }
+
+  reset() {
+    this.search.set('');
+    this.chapter.set('');
+    this.activeDifficulties.set(new Set());
+    this.status.set('');
   }
 
   setSearch(value: string): void {

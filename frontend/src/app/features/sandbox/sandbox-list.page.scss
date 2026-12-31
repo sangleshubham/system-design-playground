@@ -1,7 +1,6 @@
 .sandbox-list {
-  max-width: 960px;
   margin: 0 auto;
-  padding: 40px 24px;
+  padding: 44px 0;
 }
 
 .head {
@@ -13,8 +12,9 @@
 }
 .head h1 {
   margin: 0 0 4px;
-  font-size: 1.8rem;
-  font-weight: 800;
+  font-size: clamp(32px, 3vw, 42px);
+  letter-spacing: -0.05em;
+  font-weight: 700;
 }
 .tagline {
   margin: 0;
@@ -111,25 +111,76 @@
   border-color: var(--color-danger);
 }
 
-.btn {
-  display: inline-flex;
+h2 {
+  font-size: 22px;
+  margin: 38px 0 14px;
+}
+.empty {
+  border: 1px dashed var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface-1);
+}
+.empty p {
+  margin: 0;
+}
+.examples {
+  grid-template-columns: repeat(3, 1fr);
+}
+.example {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px;
+  background: var(--surface-1);
+}
+.example > app-icon {
+  font-size: 25px;
+  color: var(--accent-text);
+  margin: 0 0 16px;
+}
+.example strong {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 9px 16px;
-  border: none;
-  border-radius: var(--radius-control);
-  font-weight: 700;
-  font-size: 0.9rem;
-  cursor: pointer;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 18px;
+  letter-spacing: -0.025em;
 }
-.btn.primary {
-  background: var(--color-primary);
-  color: var(--color-primary-contrast);
+.example span {
+  font-size: 14px;
+  color: var(--muted);
 }
-.btn.primary:hover {
-  background: var(--color-primary-hover);
+.example:hover,
+.design-card:hover {
+  box-shadow: var(--shadow-soft);
+  border-color: var(--border-strong);
 }
-.btn.ghost {
-  background: var(--surface-2);
-  color: var(--text-secondary);
+.example:hover {
+  transform: translateY(-2px);
+}
+.name {
+  overflow-wrap: anywhere;
+}
+input {
+  width: 100%;
+  min-width: 0;
+}
+.head,
+.create-row {
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .examples {
+    grid-template-columns: 1fr;
+  }
+  .example {
+    padding: 18px;
+  }
+  .example > app-icon {
+    margin: 0;
+  }
+  .create-input {
+    flex-basis: 100%;
+  }
 }

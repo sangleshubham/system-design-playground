@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
-import { ICONS } from './icon.registry.js';
+import { ICONS, SERVICE_ICONS } from './icon.registry.js';
 
 /** Renders a named inline SVG from the icon registry. Colored via `currentColor`. */
 @Component({
@@ -21,9 +21,12 @@ import { ICONS } from './icon.registry.js';
 })
 export class AppIcon {
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly serviceIcons = inject(SERVICE_ICONS, { optional: true });
   readonly name = input.required<string>();
 
   readonly safe = computed<SafeHtml>(() =>
-    this.sanitizer.bypassSecurityTrustHtml(ICONS[this.name()] ?? ''),
+    this.sanitizer.bypassSecurityTrustHtml(
+      ICONS[this.name()] ?? this.serviceIcons?.[this.name()] ?? '',
+    ),
   );
 }

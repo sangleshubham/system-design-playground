@@ -43,8 +43,12 @@ export class CanvasControlsComponent {
 
   // Fullscreen button state (US3, FR-007/008): glyph + label communicate the current state so
   // the fit and fullscreen controls stay distinguishable and the toggle reads clearly.
-  readonly fullscreenIcon = computed(() => (this.isFullscreen() ? 'fullscreen-exit' : 'fullscreen'));
-  readonly fullscreenLabel = computed(() => (this.isFullscreen() ? 'Exit full screen' : 'Full screen'));
+  readonly fullscreenIcon = computed(() =>
+    this.isFullscreen() ? 'fullscreen-exit' : 'fullscreen',
+  );
+  readonly fullscreenLabel = computed(() =>
+    this.isFullscreen() ? 'Exit full screen' : 'Full screen',
+  );
 
   // Copy-my-key control state (US5, data-model E3, FR-013/015): non-idle states auto-revert after
   // 1.5 s and swap the button glyph/label — non-blocking feedback, no dialogs.
@@ -64,6 +68,9 @@ export class CanvasControlsComponent {
 
   // Platform-aware shortcut hints for tooltips (discoverability, Principle II).
   private readonly isMac = detectPlatform() === 'mac';
+  readonly showUngroup = computed(() => this.store.canUngroup() && !this.store.canGroup());
+  readonly groupHint = this.isMac ? '⌘G' : 'Ctrl+G';
+  readonly ungroupHint = this.isMac ? '⌘⇧G' : 'Ctrl+Shift+G';
   readonly copyHint = this.isMac ? '⌘C' : 'Ctrl+C';
   readonly pasteHint = this.isMac ? '⌘V' : 'Ctrl+V';
   readonly undoHint = this.isMac ? '⌘Z' : 'Ctrl+Z';
@@ -95,7 +102,13 @@ export class CanvasControlsComponent {
   }
 
   tidy(): void {
-    const positions = tidyLayout(this.store.nodes(), this.store.edges());
+    const positions = tidyLayout(
+      this.store.nodes(),
+      this.store.edges(),
+      this.canvas().portrait(),
+      this.store.stickyNotes(),
+      this.canvas().itemSizes(),
+    );
     this.store.applyLayout(positions);
     setTimeout(() => this.canvas().fitToView(), 60);
   }

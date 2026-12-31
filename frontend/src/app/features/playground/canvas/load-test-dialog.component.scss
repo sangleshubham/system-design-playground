@@ -1,0 +1,250 @@
+dialog {
+  --pad: clamp(12px, 3vw, 22px);
+  width: min(620px, 96vw);
+  max-width: none;
+  max-height: 94dvh;
+  padding: 0;
+  margin: auto;
+  color: var(--text);
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-elevated);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog::backdrop {
+  background: #11152077;
+}
+header,
+.traffic,
+.route,
+.cache,
+.heading,
+li,
+.scale,
+p,
+button,
+app-icon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+header,
+footer {
+  padding: 10px var(--pad);
+  border-bottom: 1px solid var(--border);
+  color: var(--accent-text);
+}
+h2,
+h3,
+p {
+  margin: 0;
+}
+h2 {
+  font-size: 17px;
+}
+h3 {
+  font-size: 14px;
+}
+app-icon {
+  font-size: 18px;
+  flex: none;
+}
+button,
+select {
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--surface-0);
+  min-height: 34px;
+  font: inherit;
+  font-weight: 600;
+  padding: 0 9px;
+}
+button:hover:enabled,
+select:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-1);
+}
+button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+header button,
+.heading button {
+  margin-left: auto;
+  border-color: transparent;
+}
+.body {
+  overflow-y: auto;
+  padding: 14px var(--pad);
+}
+.route {
+  align-items: end;
+  color: var(--muted);
+}
+.route label {
+  flex: 1;
+  min-width: 0;
+}
+.route app-icon {
+  margin-bottom: 9px;
+}
+select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  height: 38px;
+  text-overflow: ellipsis;
+}
+label {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.traffic {
+  margin-top: 16px;
+}
+.traffic label {
+  margin-right: auto;
+  font-size: 16px;
+}
+input {
+  width: 100%;
+  height: 28px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 0;
+}
+section {
+  margin: 10px 0;
+  border-radius: 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  padding: 12px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+strong {
+  display: block;
+  font-size: clamp(16px, 3vw, 21px);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+p {
+  color: var(--color-success);
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+p button {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--accent-text);
+}
+.loss,
+.loss strong {
+  color: var(--color-danger);
+}
+.delta {
+  margin-top: 6px;
+}
+li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+  gap: 12px;
+}
+li app-icon {
+  font-size: 28px;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.component {
+  flex: 1;
+}
+.component span {
+  font: 12px var(--mono);
+  float: right;
+}
+.bar {
+  height: 5px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  margin-top: 6px;
+  overflow: hidden;
+  clear: both;
+}
+i {
+  display: block;
+  height: 100%;
+  background: var(--color-success);
+}
+.loss i {
+  background: currentColor;
+}
+.scale b {
+  text-align: center;
+  min-width: 26px;
+}
+.scale button {
+  justify-content: center;
+  width: 34px;
+  font-size: 17px;
+}
+details,
+footer,
+.delta {
+  font-size: 12px;
+  color: var(--muted);
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin: 12px 0 4px;
+}
+footer {
+  border-top: 1px solid var(--border);
+  border-bottom: none;
+}
+@media (max-width: 365px) {
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 510px) {
+  li {
+    padding: 7px 0;
+  }
+  .component span {
+    display: block;
+    float: none;
+    font-size: 11px;
+  }
+  .scale,
+  .traffic,
+  li {
+    gap: 5px;
+  }
+  .traffic button {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .traffic label {
+    font-size: 14px;
+  }
+}

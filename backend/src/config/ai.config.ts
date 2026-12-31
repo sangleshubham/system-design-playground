@@ -9,23 +9,24 @@ export interface AiConfig {
   model: string;
   deepModel: string;
   baseUrl: string;
-  reasoningEffort: 'high' | 'max';
+  reasoningEffort: 'low' | 'high' | 'max';
   timeoutMs: number;
 }
 
-function readReasoningEffort(raw: string | undefined): 'high' | 'max' {
-  return raw === 'max' ? 'max' : 'high';
+function readReasoningEffort(raw: string | undefined): 'low' | 'high' | 'max' {
+  return raw === 'max' || raw === 'high' ? raw : 'low';
 }
 
 export function loadAiConfig(): AiConfig {
   const apiKey = process.env.DEEPSEEK_API_KEY || undefined;
+  const model = process.env.DEEPSEEK_MODEL || 'deepseek-flash';
   return {
     enabled: Boolean(apiKey),
     apiKey,
-    model: process.env.DEEPSEEK_MODEL || 'deepseek-flash',
-    deepModel: process.env.DEEPSEEK_DEEP_MODEL || 'deepseek-v4-pro',
+    model,
+    deepModel: process.env.DEEPSEEK_DEEP_MODEL || model,
     baseUrl: process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
     reasoningEffort: readReasoningEffort(process.env.DEEPSEEK_REASONING_EFFORT),
-    timeoutMs: Number(process.env.DEEPSEEK_TIMEOUT_MS) || 120000,
+    timeoutMs: Number(process.env.DEEPSEEK_TIMEOUT_MS) || 45000,
   };
 }

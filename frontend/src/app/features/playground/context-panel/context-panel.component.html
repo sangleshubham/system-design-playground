@@ -1,221 +1,255 @@
 @if (level(); as lvl) {
-  <div class="panel-scroll">
-    <!-- AI Review entry point -->
-    <section class="block">
+  <div class="tabs" role="tablist" aria-label="Level context">
+    @for (tab of tabs; track tab) {
       <button
-        type="button"
-        class="ai-review-btn"
-        [disabled]="aiReviewDisabled()"
-        [title]="aiReviewHint()"
-        (click)="aiReview.emit()"
-      >
-        <app-icon name="star" /> AI Review
-      </button>
-      @if (canvasEmpty()) {
-        <p class="ai-review-hint">Add components to the canvas first.</p>
-      } @else if (!aiAvailable()) {
-        <p class="ai-review-hint">AI review isn't configured on this server.</p>
-      }
-    </section>
-
-    <div class="tabs" role="tablist" aria-label="Level context">
-      <button
-        #briefTab
-        id="context-brief-tab"
         type="button"
         role="tab"
-        aria-controls="context-brief-panel"
-        [attr.aria-selected]="activeTab() === 'brief'"
-        [tabIndex]="activeTab() === 'brief' ? 0 : -1"
-        (click)="activeTab.set('brief')"
-        (keydown)="onTabKeydown($event, 'read', readTab)"
+        [id]="'context-tab-' + tab"
+        [attr.aria-controls]="'context-panel-' + tab"
+        [attr.aria-selected]="activeTab() === tab"
+        [tabIndex]="activeTab() === tab ? 0 : -1"
+        (click)="activeTab.set(tab)"
+        (keydown)="onTabKeydown($event, $index)"
       >
-        Brief
-      </button>
-      <button
-        #readTab
-        id="context-read-tab"
-        type="button"
-        role="tab"
-        aria-controls="context-read-panel"
-        [attr.aria-selected]="activeTab() === 'read'"
-        [tabIndex]="activeTab() === 'read' ? 0 : -1"
-        (click)="activeTab.set('read')"
-        (keydown)="onTabKeydown($event, 'brief', briefTab)"
-      >
-        Read
-        @if (resources().length) {
+        {{ tab }}
+        @if (tab === 'Read' && resources().length) {
           <span class="chip">{{ resources().length }}</span>
         }
       </button>
+    }
+  </div>
+
+  @if (activeTab() === 'Missions' && warning(); as message) {
+    <div class="warning" role="status"><app-icon name="alert" /> {{ message }}</div>
+  }
+  <div
+    id="context-panel-Missions"
+    role="tabpanel"
+    aria-labelledby="context-tab-Missions"
+    tabindex="0"
+    [hidden]="activeTab() !== 'Missions'"
+  >
+    <section class="overview">
+      <h3>Your task</h3>
+      <p>{{ lvl.summary }}</p>
+      <div class="targets">
+        <span>{{ budgetLabel() }}</span>
+        @if (lvl.specs.latencyTargetMs) {
+          <span>{{ lvl.specs.latencyTargetMs }} ms target</span>
+        }
+      </div>
+    </section>
+
+    <div class="progress">
+      <h3>Required missions</h3>
+      <span aria-live="polite">{{ missionProgress().label }}</span>
+      <div class="meter" aria-hidden="true">
+        @for (item of missionStates(); track item.mission.id) {
+          @if (!item.mission.bonus) {
+            <i [class.filled]="item.satisfied"></i>
+          }
+        }
+      </div>
     </div>
 
-    <div
-      id="context-brief-panel"
-      role="tabpanel"
-      aria-labelledby="context-brief-tab"
-      tabindex="0"
-      [hidden]="activeTab() !== 'brief'"
-    >
-      <!-- The Challenge -->
-      <section class="block">
-        <h3>The Challenge</h3>
-        @for (para of narrativeParagraphs(); track $index) {
-          <p class="narrative">{{ para }}</p>
-        }
-        @if (lvl.objectives.length) {
-          <div class="chips">
-            @for (obj of lvl.objectives; track obj) {
-              <span class="chip">{{ obj }}</span>
-            }
-          </div>
-        }
-      </section>
-
-      <!-- Mission checklist -->
-      <section class="block">
-        <div class="missions-head">
-          <h3>Missions</h3>
-          <span class="counter">{{ missionProgress().label }}</span>
-        </div>
-        <ul class="missions">
-          @for (m of missionStates(); track m.mission.id) {
-            <li class="mission" [class.done]="m.satisfied" [class.bonus]="m.mission.bonus">
-              <span class="checkbox" [class.checked]="m.satisfied">
-                @if (m.satisfied) {
-                  <app-icon name="check" />
-                }
-              </span>
-              <span class="mission-label">{{ m.mission.label }}</span>
-              @if (m.mission.bonus) {
-                <span class="bonus-star" title="Bonus"><app-icon name="star" /></span>
+    <ol>
+      @for (item of missionStates(); track item.mission.id) {
+        @let mission = item.mission;
+        @let open = expanded() === mission.id;
+        <li>
+          @if (mission.bonus && !missionStates()[$index - 1]?.mission?.bonus) {
+            <h3 class="bonus">Optional challenges</h3>
+          }
+          <button
+            type="button"
+            class="step"
+            [class.done]="item.satisfied"
+            [class.current]="mission.id === nextMission()"
+            [attr.aria-expanded]="open"
+            (click)="expanded.set(open ? undefined : mission.id)"
+          >
+            <span class="marker" [attr.aria-label]="item.satisfied ? 'Complete' : 'Incomplete'">
+              @if (item.satisfied) {
+                <app-icon name="check" />
+              } @else if (mission.bonus) {
+                <app-icon name="star" />
+              } @else {
+                {{ $index + 1 }}
               }
+            </span>
+            <span>
+              {{ mission.label }}
+              @if (open) {
+                @if (mission.kind === 'connect') {
+                  <strong
+                    >{{ name(mission.fromComponentId) }} → {{ name(mission.toComponentId) }}</strong
+                  >
+                }
+                @if (mission.kind === 'add' || !item.satisfied) {
+                  <span class="instruction">{{ instruction(mission) }}</span>
+                }
+              }
+            </span>
+            <app-icon name="back" class="expand" />
+          </button>
+        </li>
+      }
+    </ol>
+
+    <details class="checks" [open]="!nextMission()">
+      <summary>Design checks</summary>
+      <p>
+        Every component must be reachable from the Client. Meet these checks and score 90 to pass.
+      </p>
+      <ul class="spec-list">
+        @for (rule of lvl.topologyRules; track $index) {
+          <li>{{ rule.message }}</li>
+        }
+        @for (rule of lvl.resilienceRules; track $index) {
+          <li>{{ rule.message }}</li>
+        }
+      </ul>
+    </details>
+  </div>
+
+  @if (activeTab() === 'Missions' && lvl.hints.length) {
+    <section class="hints">
+      <button type="button" (click)="toggleHints()" [attr.aria-expanded]="hintsVisible()">
+        <app-icon name="caching" />
+        {{ hintsVisible() ? 'Hide hints' : revealedHintCount() ? 'Show hints' : 'Get a hint' }}
+        <span>{{ revealedHintCount() }}/{{ lvl.hints.length }}</span>
+      </button>
+      @if (hintsVisible()) {
+        <div aria-live="polite">
+          @for (hint of revealedHints().slice().reverse(); track hint) {
+            <p>{{ hint }}</p>
+          }
+        </div>
+        @if (hasMoreHints()) {
+          <button type="button" (click)="revealHint()">Next hint →</button>
+        }
+      }
+    </section>
+  }
+
+  <div
+    id="context-panel-Brief"
+    role="tabpanel"
+    aria-labelledby="context-tab-Brief"
+    tabindex="0"
+    [hidden]="activeTab() !== 'Brief'"
+  >
+    <!-- The challenge -->
+    <section class="block">
+      <h3>The challenge</h3>
+      @for (para of narrativeParagraphs(); track $index) {
+        <p class="narrative">{{ para }}</p>
+      }
+      @if (lvl.objectives.length) {
+        <div class="chips">
+          @for (obj of lvl.objectives; track obj) {
+            <span class="chip">{{ obj }}</span>
+          }
+        </div>
+      }
+    </section>
+
+    <!-- Specs -->
+    <section class="block">
+      <h3>Design targets</h3>
+
+      <details open>
+        <summary>Requirements</summary>
+        <ul class="spec-list">
+          @for (s of lvl.specs.functional; track s) {
+            <li>{{ s }}</li>
+          }
+        </ul>
+      </details>
+
+      <details>
+        <summary>Performance and reliability</summary>
+        <ul class="spec-list">
+          @for (s of lvl.specs.nonFunctional; track s) {
+            <li>{{ s }}</li>
+          }
+        </ul>
+      </details>
+
+      <details>
+        <summary>Constraints</summary>
+        <ul class="spec-list">
+          @for (s of lvl.specs.constraints; track s) {
+            <li>{{ s }}</li>
+          }
+        </ul>
+      </details>
+
+      <details>
+        <summary>Capacity</summary>
+        <ul class="spec-list">
+          @for (s of lvl.specs.capacity; track s) {
+            <li>{{ s }}</li>
+          }
+        </ul>
+      </details>
+
+      <details>
+        <summary>Trade-off</summary>
+        <p class="spec-inline">{{ lvl.specs.tradeoff }}</p>
+      </details>
+
+      @if (lvl.specs.bonus) {
+        <details>
+          <summary>Bonus</summary>
+          <p class="spec-inline">{{ lvl.specs.bonus }}</p>
+        </details>
+      }
+    </section>
+
+    @if (tips().length) {
+      <section class="block">
+        <h3>Things to consider</h3>
+        <ul class="spec-list">
+          @for (tip of tips(); track $index) {
+            <li>{{ tip }}</li>
+          }
+        </ul>
+      </section>
+    }
+  </div>
+  <div
+    id="context-panel-Read"
+    role="tabpanel"
+    aria-labelledby="context-tab-Read"
+    tabindex="0"
+    [hidden]="activeTab() !== 'Read'"
+  >
+    @for (group of resourceGroups(); track group.kind) {
+      <section class="block resource-group">
+        <h3>{{ group.title }}</h3>
+        <ul class="resource-list">
+          @for (resource of group.resources; track $index) {
+            <li class="resource">
+              <app-icon [name]="group.kind" aria-hidden="true" />
+              <div class="resource-copy">
+                <a [href]="resource.url" target="_blank" rel="noopener noreferrer">
+                  {{ resource.title }}
+                </a>
+                <span class="resource-host">{{ resource.host }}</span>
+              </div>
             </li>
           }
         </ul>
       </section>
-
-      <!-- Specs -->
-      <section class="block">
-        <h3>Design Spec</h3>
-
-        <details open>
-          <summary>Functional</summary>
-          <ul class="spec-list">
-            @for (s of lvl.specs.functional; track s) {
-              <li>{{ s }}</li>
-            }
-          </ul>
-        </details>
-
-        <details>
-          <summary>Non-Functional</summary>
-          <ul class="spec-list">
-            @for (s of lvl.specs.nonFunctional; track s) {
-              <li>{{ s }}</li>
-            }
-          </ul>
-        </details>
-
-        <details>
-          <summary>Constraints</summary>
-          <ul class="spec-list">
-            @for (s of lvl.specs.constraints; track s) {
-              <li>{{ s }}</li>
-            }
-          </ul>
-        </details>
-
-        <details open>
-          <summary>Budget</summary>
-          <p class="spec-inline budget">{{ budgetLabel() }}</p>
-        </details>
-
-        <details>
-          <summary>Capacity</summary>
-          <ul class="spec-list">
-            @for (s of lvl.specs.capacity; track s) {
-              <li>{{ s }}</li>
-            }
-          </ul>
-        </details>
-
-        <details>
-          <summary>Key Trade-off</summary>
-          <p class="spec-inline">{{ lvl.specs.tradeoff }}</p>
-        </details>
-
-        @if (lvl.specs.bonus) {
-          <details>
-            <summary>Bonus</summary>
-            <p class="spec-inline">{{ lvl.specs.bonus }}</p>
-          </details>
-        }
-      </section>
-
-      @if (tips().length) {
-        <section class="block">
-          <h3>Things to consider</h3>
-          <ul class="spec-list">
-            @for (tip of tips(); track $index) {
-              <li>{{ tip }}</li>
-            }
-          </ul>
-        </section>
-      }
-
-      <!-- Hints -->
-      <section class="block">
-        <h3>Hints <span class="free">(free)</span></h3>
-        @for (hint of revealedHints(); track $index) {
-          <div class="hint">
-            <span class="hint-num">{{ $index + 1 }}</span>
-            <span>{{ hint }}</span>
-          </div>
-        }
-        @if (hasMoreHints()) {
-          <button type="button" class="reveal" (click)="revealHint()">
-            Reveal {{ revealedHintCount() === 0 ? 'a hint' : 'the next hint' }}
-          </button>
-        } @else {
-          <p class="all-revealed">All hints revealed.</p>
-        }
-      </section>
-    </div>
-
-    <div
-      id="context-read-panel"
-      role="tabpanel"
-      aria-labelledby="context-read-tab"
-      tabindex="0"
-      [hidden]="activeTab() !== 'read'"
-    >
-      @for (group of resourceGroups(); track group.kind) {
-        <section class="block resource-group">
-          <h3>{{ group.title }}</h3>
-          <ul class="resource-list">
-            @for (resource of group.resources; track $index) {
-              <li class="resource">
-                <app-icon [name]="group.kind" aria-hidden="true" />
-                <div class="resource-copy">
-                  <a [href]="resource.url" target="_blank" rel="noopener noreferrer">
-                    {{ resource.title }}
-                  </a>
-                  <span class="resource-host">{{ resource.host }}</span>
-                </div>
-              </li>
-            }
-          </ul>
-        </section>
-      } @empty {
-        <p class="reading-empty">No reading list for this level yet.</p>
-      }
-      @if (lvl.sourceUrl) {
-        <footer class="source-credit">
-          Question from
-          <a [href]="lvl.sourceUrl" target="_blank" rel="noopener noreferrer">systemdesign.io</a>
-        </footer>
-      }
-    </div>
+    } @empty {
+      <p class="reading-empty">No reading list for this level yet.</p>
+    }
+    @if (lvl.sourceUrl) {
+      <footer class="source-credit">
+        Question from
+        <a [href]="lvl.sourceUrl" target="_blank" rel="noopener noreferrer">systemdesign.io</a>
+      </footer>
+    }
   </div>
 }

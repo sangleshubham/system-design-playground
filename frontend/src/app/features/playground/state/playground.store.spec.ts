@@ -52,6 +52,80 @@ describe('PlaygroundStore', () => {
     expect(store.nodes()[0].displayName).toBe('Client');
   });
 
+  it('replicates only incident links in both directions as one undoable edit', () => {
+    for (const id of ['client', 'cdn', 'web-server']) {
+      store.addNodeFromPalette(id, { x: 0, y: 0 });
+    }
+    const [client, cdn, web] = store.nodes().map((node) => node.id);
+    store.connect(client, cdn);
+    store.connect(cdn, web);
+    store.connect(web, cdn);
+    store.connect(client, web);
+    store.renameNode(cdn, 'Edge');
+    store.setNodeNote(cdn, 'Cache static assets');
+    store.setSelection({ nodes: [cdn], edges: [] });
+    store.copySelection();
+    const clipboard = store.clipboard();
+    const before = store.toUpsertRequest();
+    const replica = store.addReplica({ x: 10, y: 20 })!;
+    expect(replica).toMatchObject({
+      displayName: 'Edge (2)',
+      componentId: 'cdn',
+      note: 'Cache static assets',
+      x: 10,
+      y: 20,
+    });
+    expect(store.selection()).toEqual({ nodes: [replica.id], edges: [] });
+    expect(store.clipboard()).toBe(clipboard);
+    expect(store.edges().slice(0, 4)).toEqual(before.edges);
+    expect(
+      store
+        .edges()
+        .slice(4)
+        .map((e) => [e.sourceNodeId, e.targetNodeId]),
+    ).toEqual([
+      [client, replica.id],
+      [replica.id, web],
+      [web, replica.id],
+    ]);
+    expect(new Set(store.edges().map((e) => e.id)).size).toBe(7);
+    const after = store.toUpsertRequest();
+    store.undo();
+    expect(store.toUpsertRequest()).toEqual(before);
+    store.redo();
+    expect(store.toUpsertRequest()).toEqual(after);
+    store.setSelection({ nodes: [replica.id], edges: [] });
+    expect(store.addReplica({ x: 10, y: 120 })?.displayName).toBe('Edge (3)');
+  });
+
+  it('leaves history untouched for locked, disconnected, note and mixed selections', () => {
+    const position = { x: 0, y: 0 };
+    store.addNodeFromPalette('client', position);
+    store.addNodeFromPalette('cdn', position);
+    const [a, b] = store.nodes().map((n) => n.id);
+    const note = store.addStickyNote(position);
+    store.setSelection({ nodes: [b], edges: [] });
+    expect(store.addReplica(position)).toBeUndefined();
+    store.connect(a, b);
+    const edge = store.edges()[0].id;
+    for (const selection of [
+      { nodes: [note], edges: [] },
+      { nodes: [a, b], edges: [] },
+      { nodes: [b], edges: [edge] },
+      { nodes: [], edges: [edge] },
+    ]) {
+      store.setSelection(selection);
+      expect(store.addReplica(position)).toBeUndefined();
+    }
+    store.setSelection({ nodes: [b], edges: [] });
+    store.toggleLock();
+    expect(store.addReplica(position)).toBeUndefined();
+    store.toggleLock();
+    store.undo();
+    expect(store.edges()).toEqual([]);
+    expect(store.nodes()).toHaveLength(2);
+  });
+
   it('mission checklist auto-checks and unchecks with the graph', () => {
     expect(store.missionProgress().label).toBe('0/3');
     store.addNodeFromPalette('client', { x: 0, y: 0 });

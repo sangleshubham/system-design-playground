@@ -1,3 +1,5 @@
+import { SERVICE_ICONS } from '../../../shared/icon.registry';
+import { COMPONENT_ICONS } from '../../../shared/component-icon.registry';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -10,6 +12,10 @@ import {
   inject,
   signal,
   viewChild,
+  viewChildren,
+  afterNextRender,
+  Injector,
+  output,
 } from '@angular/core';
 import {
   FCanvasComponent,
@@ -30,7 +36,11 @@ import {
   type ShortcutRouter,
 } from './canvas-shortcuts.js';
 import { NUDGE_COARSE_FACTOR, NUDGE_STEP, PlaygroundStore } from '../state/playground.store.js';
-import { ThemeService } from '../../../core/theme.service.js';
+import { AppIcon } from '../../../shared/app-icon.component.js';
+import { requestStart } from './routes.js';
+import { FlowToolsComponent } from './flow-tools.component.js';
+import { freeSlot, replicaSlot, traceHops } from './bench.js';
+import { NODE_HEIGHT, NODE_WIDTH } from './tidy.js';
 import { ToastService } from '../../../core/toast.service.js';
 import { DesignNodeComponent } from './design-node.component.js';
 import { StickyNoteComponent } from './sticky-note.component.js';
@@ -70,9 +80,12 @@ interface PaletteDrop {
   selector: 'app-canvas',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [{ provide: SERVICE_ICONS, useValue: COMPONENT_ICONS }],
   imports: [
     FFlowModule,
+    AppIcon,
     DesignNodeComponent,
+    FlowToolsComponent,
     StickyNoteComponent,
     CanvasContextMenuComponent,
     AlignmentGuidesComponent,
@@ -82,11 +95,13 @@ interface PaletteDrop {
 })
 export class CanvasComponent {
   readonly store = inject(PlaygroundStore);
-  private readonly theme = inject(ThemeService);
   private readonly toast = inject(ToastService);
   private readonly hostEl: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly zone = inject(NgZone);
 
+  readonly saveRequested = output<void>();
+  private readonly injector = inject(Injector);
+  private readonly stickies = viewChildren(StickyNoteComponent);
   private readonly canvasCmp = viewChild(FCanvasComponent);
   private readonly flow = viewChild(FFlowComponent);
   private readonly zoom = viewChild(FZoomDirective);
@@ -104,7 +119,30 @@ export class CanvasComponent {
   readonly stickyNotes = this.store.stickyNotes;
   readonly locked = this.store.locked;
 
-  readonly dotColor = signal('#cbd5e1');
+  // Select a portrait layout on narrow devices. Recompute after rotating the device.
+  readonly portrait = signal(window.innerWidth < 600);
+  @HostListener('window:resize')
+  updateOrientation() {
+    this.portrait.set(window.innerWidth < 600);
+  }
+
+  readonly zoomPercent = signal(100);
+  readonly pending = signal<{ id: string; side: 'in' | 'out' } | null>(null);
+  readonly tracing = signal<string | null>(null);
+  readonly hop = signal(0);
+  readonly trace = computed(() => {
+    const id = this.tracing();
+    return id ? traceHops(id, this.nodes(), this.edges()) : [];
+  });
+  readonly step = computed(() => this.trace()[this.hop()]);
+  readonly via = computed(() => this.step()?.via ?? new Set<string>());
+  readonly activeIds = computed(() => new Set(this.step()?.nodes.map((n) => n.id)));
+  readonly stepNames = computed(() =>
+    this.step()
+      ?.nodes.map((n) => n.displayName)
+      .join(', '),
+  );
+
   readonly shakeNodeId = signal<string | null>(null);
   private lastRejectionToken = -1;
 
@@ -176,15 +214,16 @@ export class CanvasComponent {
   }
 
   constructor() {
-    // Keep the background dot color in sync with the active theme (T053).
     effect(() => {
-      this.theme.theme();
-      queueMicrotask(() => {
-        const value = getComputedStyle(document.documentElement)
-          .getPropertyValue('--canvas-dot')
-          .trim();
-        if (value) this.dotColor.set(value);
-      });
+      const anchor = this.groupAnchor();
+      if (anchor && (this.locked() || !this.isNodeSelected(anchor) || this.pending())) {
+        this.groupAnchor.set(null);
+      }
+      const port = this.pending();
+      if (port && (this.locked() || !this.nodes().some((n) => n.id === port.id))) {
+        this.pending.set(null);
+      }
+      if (this.tracing() && !this.step()) this.tracing.set(null);
     });
 
     // Surface connection rejections as a toast + a shake on the offending node (T042).
@@ -207,17 +246,74 @@ export class CanvasComponent {
     return this.selectedNodeIds().has(id);
   }
 
+  place(componentId: string | null): void {
+    const canvas = this.canvasCmp();
+    if (!canvas || this.locked()) return;
+    const view = this.toCanvasRect(this.hostEl.nativeElement.getBoundingClientRect(), canvas);
+    if (!view) return;
+    const { position, fit } = freeSlot(
+      view,
+      [...this.nodes(), ...this.stickyNotes()],
+      this.portrait(),
+    );
+    if (componentId) this.store.addNodeFromPalette(componentId, position);
+    else this.addStickyNote(position);
+    if (fit) requestAnimationFrame(() => this.fitToView());
+  }
+
+  private addStickyNote(position: { x: number; y: number }): void {
+    const id = this.store.addStickyNote(position);
+    afterNextRender(
+      () =>
+        this.stickies()
+          .find((item) => item.note().id === id)
+          ?.startEdit(),
+      {
+        injector: this.injector,
+      },
+    );
+  }
+
+  startTrace(): void {
+    const start = requestStart(this.nodes(), this.edges());
+    if (!start) return;
+    this.pending.set(null);
+    this.clearAllSelection();
+    this.hop.set(0);
+    this.tracing.set(start);
+  }
+
+  choosePort(id: string, side: 'in' | 'out'): void {
+    if (this.locked()) return;
+    this.tracing.set(null);
+    const port = this.pending();
+    if (!port || port.side === side) {
+      this.pending.set(port?.id === id ? null : { id, side });
+      return;
+    }
+    this.pending.set(null);
+    if (side === 'in') this.store.connect(port.id, id);
+    else this.store.connect(id, port.id);
+  }
+
+  finishLink(event: Event, id: string): void {
+    const port = this.pending();
+    if (!port || (event.target as Element).closest('button, input, textarea')) return;
+    this.choosePort(id, port.side === 'in' ? 'out' : 'in');
+  }
+
   onCreateNode(event: FCreateNodeEvent): void {
     const data = event.data as PaletteDrop | undefined;
     const pos = event.dropPosition ?? { x: event.externalItemRect.x, y: event.externalItemRect.y };
     if (data?.note) {
-      this.store.addStickyNote(pos);
+      this.addStickyNote(pos);
     } else if (data?.componentId) {
       this.store.addNodeFromPalette(data.componentId, pos);
     }
   }
 
   onCreateConnection(event: FCreateConnectionEvent): void {
+    this.pending.set(null);
     if (!event.targetId) return;
     const source = this.stripConnector(event.sourceId, OUT);
     const target = this.stripConnector(event.targetId, IN);
@@ -225,23 +321,95 @@ export class CanvasComponent {
   }
 
   onMoveNodes(event: FMoveNodesEvent): void {
-    const nodeIds = new Set(this.nodes().map((n) => n.id));
-    const stickyIds = new Set(this.stickyNotes().map((n) => n.id));
-    const nodeMoves = event.nodes
-      .filter((m) => nodeIds.has(m.id))
-      .map((m) => ({ id: m.id, x: m.position.x, y: m.position.y }));
-    if (nodeMoves.length) this.store.moveNodes(nodeMoves);
-    for (const m of event.nodes) {
-      if (stickyIds.has(m.id)) this.store.moveStickyNote(m.id, m.position.x, m.position.y);
+    this.store.moveNodes(event.nodes.map((m) => ({ id: m.id, x: m.position.x, y: m.position.y })));
+  }
+
+  /** Offset dimensions are in canvas units even when the viewport is zoomed. */
+  itemSizes(): Map<string, { width: number; height: number }> {
+    const sizes = new Map<string, { width: number; height: number }>();
+    const hosts = this.hostEl.nativeElement.querySelectorAll<HTMLElement>(
+      '.node-host[data-node-id]',
+    );
+    for (const el of Array.from(hosts)) {
+      sizes.set(el.dataset['nodeId']!, { width: el.offsetWidth, height: el.offsetHeight });
+    }
+    return sizes;
+  }
+
+  readonly multiSelect = (event: MouseEvent | TouchEvent) =>
+    event.ctrlKey || event.metaKey || event.shiftKey;
+
+  /** A single selection lets touch users pick a partner without a modifier key. */
+  readonly groupAnchor = signal<string | null>(null);
+
+  group(): void {
+    if (this.locked()) return;
+    if (this.store.canGroup()) {
+      this.store.groupSelection();
+    } else if (this.store.canPickGroupPartner()) {
+      this.pending.set(null);
+      this.groupAnchor.set(this.groupAnchor() ? null : this.store.selection().nodes[0]);
     }
   }
 
+  ungroup(): void {
+    if (!this.store.canUngroup()) return;
+    this.store.ungroupSelection();
+    this.clearAllSelection();
+  }
+
+  private togglingGroup = false;
+
+  /** Select before Foblex snapshots the drag participants, even on the first drag. */
+  prepareGroupDrag(event: PointerEvent, id: string): void {
+    this.togglingGroup = this.multiSelect(event) && this.isNodeSelected(id);
+    if (this.locked() || this.multiSelect(event) || this.groupAnchor() || this.isNodeSelected(id))
+      return;
+    if ((event.target as Element).closest('button, textarea, input')) return;
+    this.syncSelectionToFlow([id]);
+  }
+
   onSelectionChange(event: FSelectionChangeEvent): void {
-    this.store.setSelection({ nodes: event.nodeIds, edges: event.connectionIds });
+    const anchor = this.groupAnchor();
+    if (anchor) {
+      this.groupAnchor.set(null);
+      if (event.nodeIds.length && this.isNodeSelected(anchor)) {
+        this.syncSelectionToFlow([anchor, ...event.nodeIds]);
+        this.store.groupSelection();
+        return;
+      }
+    }
+    this.store.setSelection(
+      { nodes: event.nodeIds, edges: event.connectionIds },
+      this.togglingGroup,
+    );
+    this.togglingGroup = false;
+    const { nodes, edges } = this.store.selection();
+    if (nodes.length !== event.nodeIds.length) this.flow()?.select(nodes, edges, false);
   }
 
   @HostListener('document:keydown', ['$event'])
   onKeydown(event: KeyboardEvent): void {
+    // Explicit save also applies inside the editors, whose drafts commit synchronously on blur.
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === 's'
+    ) {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (event.target instanceof HTMLElement && event.target.matches('[data-design-field]')) {
+        event.target.blur();
+      }
+      this.saveRequested.emit();
+      return;
+    }
+    if (event.key === 'Escape') {
+      this.groupAnchor.set(null);
+      this.pending.set(null);
+      this.tracing.set(null);
+    }
     this.shortcuts.handleKeydown(event);
   }
 
@@ -282,7 +450,9 @@ export class CanvasComponent {
     if (!canvas) return;
     const els = new Map<string, HTMLElement>();
     const rects = new Map<string, GuideRect>();
-    const hosts = this.hostEl.nativeElement.querySelectorAll<HTMLElement>('.node-host[data-node-id]');
+    const hosts = this.hostEl.nativeElement.querySelectorAll<HTMLElement>(
+      '.node-host[data-node-id]',
+    );
     for (const el of Array.from(hosts)) {
       const id = el.dataset['nodeId'];
       if (!id) continue;
@@ -336,7 +506,8 @@ export class CanvasComponent {
 
     const guidesChanged = !guidesEqual(this.guides(), next);
     const viewport = next.length > 0 ? this.readViewport(canvas) : null;
-    const viewportChanged = viewport !== null && !this.sameViewport(this.guideTransform(), viewport);
+    const viewportChanged =
+      viewport !== null && !this.sameViewport(this.guideTransform(), viewport);
     if (!guidesChanged && !viewportChanged) return;
 
     // Publish inside Angular so the OnPush overlay repaints reliably in this zoned app (the drag
@@ -439,8 +610,17 @@ export class CanvasComponent {
       case 'paste':
         this.paste();
         break;
+      case 'group':
+        this.group();
+        break;
+      case 'ungroup':
+        this.ungroup();
+        break;
       case 'duplicate':
         this.duplicate();
+        break;
+      case 'replica':
+        this.addReplica();
         break;
       case 'delete':
         this.store.deleteSelection();
@@ -524,6 +704,18 @@ export class CanvasComponent {
         isApplicable: () => this.hasSelection(),
         action: () => this.duplicate(),
       },
+      {
+        id: 'group',
+        combo: { keys: ['g'], mod: true, shift: false },
+        isApplicable: () => this.store.canGroup() || this.store.canPickGroupPartner(),
+        action: () => this.group(),
+      },
+      {
+        id: 'ungroup',
+        combo: { keys: ['g'], mod: true, shift: true },
+        isApplicable: () => this.store.canUngroup(),
+        action: () => this.ungroup(),
+      },
       // Arrow nudges (US3): plain = NUDGE_STEP, Shift = coarse (× NUDGE_COARSE_FACTOR). Only
       // applicable — and only preventDefault (blocking page scroll) — with a live selection, so
       // an empty-selection arrow falls through to native scrolling (contract binding table).
@@ -601,6 +793,49 @@ export class CanvasComponent {
     if (ids.length) this.syncSelectionToFlow(ids);
   }
 
+  addReplica(): void {
+    const preview = this.store.replicaPreview();
+    const canvas = this.canvasCmp();
+    if (!preview || !canvas) return;
+    const host = this.hostEl.nativeElement.getBoundingClientRect();
+    const view = this.toCanvasRect(host, canvas);
+    if (!view) return;
+    const sizes = this.itemSizes();
+    const items = [...this.nodes(), ...this.stickyNotes()].map((item) => ({
+      ...item,
+      width: sizes.get(item.id)?.width || NODE_WIDTH,
+      height: sizes.get(item.id)?.height || NODE_HEIGHT,
+    }));
+    const source = items.find((item) => item.id === preview.source.id)!;
+    // Reserve space for the floating controls, which stay fixed when zooming.
+    const scale = canvas.getScale();
+    const top = host.width <= 385 ? 164 : host.width <= 760 ? 114 : 64;
+    const { position, fit } = replicaSlot(
+      source,
+      items,
+      {
+        x: view.x + 16 / scale,
+        y: view.y + top / scale,
+        width: view.width - 32 / scale,
+        height: view.height - (top + 64) / scale,
+      },
+      this.portrait(),
+    );
+    const replica = this.store.addReplica(position);
+    if (!replica) return;
+    this.tracing.set(null);
+    this.pending.set(null);
+    this.groupAnchor.set(null);
+    afterNextRender(
+      () => {
+        if (!this.isNodeSelected(replica.id)) return;
+        this.flow()?.select([replica.id], [], false);
+        if (fit) this.fitToView();
+      },
+      { injector: this.injector },
+    );
+  }
+
   /**
    * Undo path shared by the Mod+Z binding and the toolbar button. Guarded on `canUndo()`
    * so it is a genuine no-op at the history start: `store.undo()` already early-returns
@@ -632,7 +867,7 @@ export class CanvasComponent {
    */
   syncSelectionToFlow(nodeIds: string[], edgeIds: string[] = []): void {
     this.store.setSelection({ nodes: nodeIds, edges: edgeIds });
-    this.flow()?.select(nodeIds, edgeIds, false);
+    this.flow()?.select(this.store.selection().nodes, edgeIds, false);
   }
 
   /** Clear the selection everywhere: store signal + Foblex (synchronous, emits nothing). */
@@ -648,6 +883,27 @@ export class CanvasComponent {
   zoomOut(): void {
     this.zoom()?.zoomOut();
   }
+  private restored = false;
+
+  /** Keep saved coordinates intact, including when reopening a desktop diagram on a phone. */
+  restoreViewport(): void {
+    if (this.restored) return;
+    this.restored = true;
+    const bounds = this.flow()?.getNodesBoundingBox();
+    const host = this.hostEl.nativeElement;
+    if (!bounds || !host.clientWidth) return;
+    if (bounds.width + 48 > host.clientWidth || bounds.height + 48 > host.clientHeight) {
+      this.fitToView();
+    } else if (
+      bounds.x < 16 ||
+      bounds.y < 60 ||
+      bounds.x + bounds.width > host.clientWidth - 16 ||
+      bounds.y + bounds.height > host.clientHeight - 60
+    ) {
+      this.canvasCmp()?.resetScaleAndCenter(false);
+    }
+  }
+
   fitToView(): void {
     const canvas = this.canvasCmp();
     if (!canvas) return;
@@ -675,6 +931,7 @@ export class CanvasComponent {
    * (scale ≤ 1) keep today's padded zoom-out (FR-004/005/006).
    */
   onCanvasTransformChange(): void {
+    this.zoomPercent.set(Math.round((this.canvasCmp()?.getScale() ?? 1) * 100));
     if (!this.fitClampPending) return;
     this.fitClampPending = false;
     const canvas = this.canvasCmp();

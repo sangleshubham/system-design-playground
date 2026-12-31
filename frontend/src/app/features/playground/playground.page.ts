@@ -1,15 +1,8 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { firstValueFrom, of, switchMap, tap, type Observable } from 'rxjs';
+import { firstValueFrom, finalize, of, switchMap, tap, type Observable } from 'rxjs';
 import { PlaygroundStore } from './state/playground.store.js';
 import { ContentApi } from '../../core/api/content.api.js';
 import { LevelsApi } from '../../core/api/levels.api.js';
@@ -77,19 +70,12 @@ export class PlaygroundPage {
   private levelId = '';
   /** The last `updatedAt` we know the server holds — the optimistic-concurrency base (R6). */
   private lastUpdatedAt: string | null = null;
-  private readonly autosave: AutosaveHandle = createAutosave(
+  protected readonly autosave: AutosaveHandle = createAutosave(
     this.store,
     () => this.persistDesign(this.lastUpdatedAt ?? undefined),
     { onConflict: (current) => this.handleConflict(current) },
   );
   readonly saveStatus = this.autosave.status;
-
-  /** Total $/hr of the current design — shown as a results-dialog stat tile. */
-  readonly currentCost = computed(() =>
-    this.store
-      .nodes()
-      .reduce((sum, n) => sum + (this.store.component(n.componentId)?.costPerHr ?? 0), 0),
-  );
 
   constructor() {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((pm) => {
@@ -105,6 +91,8 @@ export class PlaygroundPage {
     this.status.set('loading');
     this.result.set(null);
     this.nextLevelId.set(null);
+    this.aiReviewOpen.set(false);
+    this.closeDrawers();
 
     const catalog$ = this.store.catalog().length
       ? of(this.store.catalog())
@@ -121,9 +109,9 @@ export class PlaygroundPage {
       .subscribe({
         next: (payload) => {
           // Re-baseline autosave so hydrating the saved design doesn't look like an edit.
-          this.autosave.prime();
           this.store.hydrate(payload, payload.design);
           this.lastUpdatedAt = payload.design?.updatedAt ?? null;
+          this.autosave.prime();
           this.status.set('ready');
           this.loadBest(id);
           this.loadAiAvailability(id);
@@ -152,11 +140,12 @@ export class PlaygroundPage {
    * unsaved. Overwrite re-bases and re-resolves if a further conflict lands (never silent-retry).
    */
   private async handleConflict(current: Design): Promise<void> {
+    this.aiReviewOpen.set(false);
     const choice = await this.conflictDialog.open();
     if (choice === 'reload') {
-      this.autosave.prime();
       this.store.hydrate(this.store.level(), current);
       this.lastUpdatedAt = current.updatedAt;
+      this.autosave.prime();
     } else if (choice === 'overwrite') {
       try {
         await firstValueFrom(this.persistDesign(current.updatedAt));
@@ -212,23 +201,25 @@ export class PlaygroundPage {
       .flush()
       .pipe(
         switchMap(() => this.levelsApi.runAttempt(this.levelId)),
+        finalize(() => this.running.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
         next: (res) => {
-          this.running.set(false);
           this.result.set(res);
           this.loadBest(this.levelId);
         },
-        error: () => this.running.set(false),
+        error: () => {
+          /* interceptor shows the error */
+        },
       });
   }
 
-  /** Flush pending autosave first, then open the panel — same rule as RUN; the panel
-   *  starts its own request on init. */
+  // Render the local suggestion immediately. The network request waits for the current graph.
+  readonly saveForReview = () => this.autosave.flush();
   openAiReview(): void {
     if (!this.aiAvailable()) return;
-    this.autosave.flush().subscribe(() => this.aiReviewOpen.set(true));
+    this.aiReviewOpen.set(true);
   }
 
   togglePalette(): void {

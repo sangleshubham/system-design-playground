@@ -5,14 +5,14 @@
   "title": "Twitter",
   "difficulty": "easy",
   "summary": "Scale tweet publishing, cached timelines of tweet IDs, and asynchronous search indexing.",
-  "narrative": "A tweet can reach a handful of followers or millions, while most users spend their time reading. Build Twitter with tweets of up to 280 characters plus media, following, a home timeline and tweet search. Plan for ~200 M daily active users and ~500 M tweets/day, about 6 K writes/s on average. Timeline reads are roughly 100 times writes, or ~600 K reads/s at that write rate.\n\nStore each tweet's ID, author ID, timestamp, text and media links as a durable NoSQL object. Home timelines in Redis contain ordered lists of tweet IDs, not copies of entire tweets; the Web Server hydrates those IDs from the tweet store. Partition tweets and timeline keys to spread traffic, use cursor pagination and keep redundant Cache instances with replication or failover for hot timelines. All API and tweet-store access goes through the Load Balancer and Web Server tier.\n\nPublishing appends a new-tweet event to a Message Queue. A Worker looks up followers in a Graph Database, pushes tweet IDs into ordinary authors' follower timelines and asynchronously indexes tweets for search. Deduplicate retries by tweet ID. For celebrity authors, avoid huge write fan-out and merge their recent tweets from the tweet store when a reader opens the timeline. Search may lag publication; optional media delivery uses a CDN backed by Blob Storage.",
+  "narrative": "A tweet can reach a handful of followers or millions, while most users spend their time reading. Build Twitter with tweets of up to 280 characters plus media, following, a home timeline and tweet search. Plan for ~200 M daily active users and ~500 M tweets/day, about 6 K writes/s on average. Timeline reads are roughly 100 times writes, or ~600 K reads/s at that write rate.\n\nStore each tweet's ID, author ID, timestamp, text and media links as a durable NoSQL object. Home timelines in Redis contain ordered lists of tweet IDs, not copies of entire tweets; the Web Server hydrates those IDs from the tweet store. Partition tweets and timeline keys to spread traffic, use cursor pagination and keep redundant Cache instances with replication or failover for hot timelines. All API and tweet-store access goes through the Load Balancer and Web Server tier.\n\nPublishing appends a new-tweet event to a Message Queue. A Lambda looks up followers in a Graph Database, pushes tweet IDs into ordinary authors' follower timelines and asynchronously indexes tweets for search. Deduplicate retries by tweet ID. For celebrity authors, avoid huge write fan-out and merge their recent tweets from the tweet store when a reader opens the timeline. Search may lag publication; optional media delivery uses a CDN backed by Blob Storage.",
   "objectives": ["Tweet objects vs timeline IDs", "Hybrid fan-out", "Asynchronous search indexing", "Replicated timeline cache"],
   "specs": {
     "functional": [
       "Post tweets up to 280 characters plus media links, follow accounts, read home timelines and search tweets",
       "Store tweet ID, author ID, timestamp, text and media links in NoSQL",
       "Keep ordered tweet-ID timelines in Redis and hydrate results from the tweet store",
-      "Queue new tweets; Workers look up followers, update timelines and populate the Search Index",
+      "Queue new tweets; Lambda functions look up followers, update timelines and populate the Search Index",
       "Merge celebrity tweets at read time and paginate timelines with cursors"
     ],
     "nonFunctional": [
@@ -22,7 +22,7 @@
     ],
     "constraints": [
       "Route clients through the Load Balancer; tweet-store access must pass through Web Servers",
-      "Replicate the timeline Cache and make Worker updates idempotent by tweet ID",
+      "Replicate the timeline Cache and make Lambda updates idempotent by tweet ID",
       "Use the Message Queue to decouple publication from fan-out and indexing"
     ],
     "budgetPerHr": 6.0,
@@ -84,14 +84,14 @@
       "kind": "requires-companion",
       "componentId": "worker",
       "companionComponentId": "message-queue",
-      "message": "Connect the Worker to a Message Queue to buffer fan-out and indexing work."
+      "message": "Connect the Lambda to a Message Queue to buffer fan-out and indexing work."
     }
   ],
   "recommendedComponentIds": ["client", "load-balancer", "web-server", "nosql-database", "cache", "message-queue", "worker", "graph-database", "search-index", "cdn", "blob-storage"],
   "hints": [
     "Start with Client → Load Balancer → Web Server. Connect the app to NoSQL for tweet objects and Cache for ordered lists of tweet IDs; hydrate timeline entries from NoSQL.",
-    "Connect Web Server → Message Queue → Worker, then Worker → Graph Database, Cache and Search Index. Push ordinary authors into follower timelines, but merge celebrity posts from the tweet store at read time.",
-    "Use two Web Servers and two Cache instances. Connect each Web Server and the Worker to both Cache replicas; connect each Web Server to NoSQL and the queue. Add Client → CDN → Blob Storage for media."
+    "Connect Web Server → Message Queue → Lambda, then Lambda → Graph Database, Cache and Search Index. Push ordinary authors into follower timelines, but merge celebrity posts from the tweet store at read time.",
+    "Use two Web Servers and two Cache instances. Connect each Web Server and the Lambda to both Cache replicas; connect each Web Server to NoSQL and the queue. Add Client → CDN → Blob Storage for media."
   ],
   "sourceUrl": "https://systemdesign.io/question/design-twitter-for-millions-of-users",
   "tips": [

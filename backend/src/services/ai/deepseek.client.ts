@@ -23,7 +23,7 @@ export interface ChatMessage {
 export interface DeepSeekRequest {
   model: string;
   messages: ChatMessage[];
-  reasoningEffort: 'high' | 'max';
+  reasoningEffort: 'none' | 'low' | 'high' | 'max';
   /** Caller-supplied cancel signal (e.g. the user pressed Cancel). */
   signal?: AbortSignal;
 }
@@ -64,9 +64,7 @@ export function createDeepSeekClient(config: DeepSeekClientConfig): DeepSeekClie
     async complete(req: DeepSeekRequest): Promise<DeepSeekResult> {
       // Two abort sources: our timeout and the caller's optional cancel signal.
       const timeoutSignal = AbortSignal.timeout(config.timeoutMs);
-      const signal = req.signal
-        ? AbortSignal.any([timeoutSignal, req.signal])
-        : timeoutSignal;
+      const signal = req.signal ? AbortSignal.any([timeoutSignal, req.signal]) : timeoutSignal;
 
       const started = Date.now();
       let res: Response;
@@ -80,8 +78,14 @@ export function createDeepSeekClient(config: DeepSeekClientConfig): DeepSeekClie
           body: JSON.stringify({
             model: req.model,
             messages: req.messages,
-            thinking: { type: 'enabled' },
-            reasoning_effort: req.reasoningEffort,
+            response_format: { type: 'json_object' },
+            ...(req.reasoningEffort === 'none'
+              ? { thinking: { type: 'disabled' }, max_tokens: 256 }
+              : {
+                  thinking: { type: 'enabled' },
+                  reasoning_effort: req.reasoningEffort,
+                  max_tokens: 2048,
+                }),
             stream: false,
           }),
           signal,
@@ -91,8 +95,6 @@ export function createDeepSeekClient(config: DeepSeekClientConfig): DeepSeekClie
         if (isAbortError(err)) throw new AiTimeoutError();
         throw new AiUpstreamError();
       }
-
-      const latencyMs = Date.now() - started;
 
       if (!res.ok) {
         if (res.status === 401) throw new AiAuthFailedError();
@@ -104,19 +106,20 @@ export function createDeepSeekClient(config: DeepSeekClientConfig): DeepSeekClie
       let body: DeepSeekResponseBody;
       try {
         body = (await res.json()) as DeepSeekResponseBody;
-      } catch {
+      } catch (err) {
+        if (isAbortError(err)) throw new AiTimeoutError();
         throw new AiUpstreamError();
       }
 
-      const message = body.choices?.[0]?.message;
+      const message = body?.choices?.[0]?.message;
       return {
-        content: message?.content ?? '',
+        content: typeof message?.content === 'string' ? message.content : '',
         reasoningDiscarded: Boolean(message?.reasoning_content),
         usage: {
-          promptTokens: body.usage?.prompt_tokens ?? 0,
-          completionTokens: body.usage?.completion_tokens ?? 0,
+          promptTokens: body?.usage?.prompt_tokens ?? 0,
+          completionTokens: body?.usage?.completion_tokens ?? 0,
         },
-        latencyMs,
+        latencyMs: Date.now() - started,
       };
     },
   };

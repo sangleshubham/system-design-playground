@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { CanvasComponent } from './canvas.component';
+import { CanvasControlsComponent } from './canvas-controls.component';
 import { PlaygroundStore } from '../state/playground.store';
 import type { Component, Design, Level } from '../../../core/models';
 import type { FCreateConnectionEvent, FCreateNodeEvent, FMoveNodesEvent } from '@foblex/flow';
@@ -14,20 +15,68 @@ class ResizeObserverStub {
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver ??= ResizeObserverStub;
 
 const components: Component[] = [
-  { id: 'client', name: 'Client', tech: 'Browser', category: 'user', description: '', costPerHr: 0, latencyMs: 0, icon: 'user' },
-  { id: 'cdn', name: 'CDN', tech: 'CloudFront', category: 'networking', description: '', costPerHr: 0.2, latencyMs: 15, icon: 'networking' },
-  { id: 'web-server', name: 'Web Server', tech: 'Node', category: 'compute', description: '', costPerHr: 0.4, latencyMs: 25, icon: 'compute' },
+  {
+    id: 'client',
+    name: 'Client',
+    tech: 'Browser',
+    category: 'user',
+    description: '',
+    costPerHr: 0,
+    latencyMs: 0,
+    icon: 'user',
+  },
+  {
+    id: 'cdn',
+    name: 'CDN',
+    tech: 'CloudFront',
+    category: 'networking',
+    description: '',
+    costPerHr: 0.2,
+    latencyMs: 15,
+    icon: 'networking',
+  },
+  {
+    id: 'web-server',
+    name: 'Web Server',
+    tech: 'Node',
+    category: 'compute',
+    description: '',
+    costPerHr: 0.4,
+    latencyMs: 25,
+    icon: 'compute',
+  },
 ];
 
 const level = {
-  id: 'level-1', actId: 'act-1', order: 1, title: 'T', difficulty: 'easy', summary: '', narrative: '',
-  objectives: [], specs: { functional: [], nonFunctional: [], constraints: [], budgetPerHr: 3, capacity: [], tradeoff: '' },
+  id: 'level-1',
+  actId: 'act-1',
+  order: 1,
+  title: 'T',
+  difficulty: 'easy',
+  summary: '',
+  narrative: '',
+  objectives: [],
+  specs: {
+    functional: [],
+    nonFunctional: [],
+    constraints: [],
+    budgetPerHr: 3,
+    capacity: [],
+    tradeoff: '',
+  },
   missions: [{ id: 'm1', kind: 'add', componentId: 'client', label: 'Add Client' }],
-  topologyRules: [], resilienceRules: [], recommendedComponentIds: [], hints: [],
+  topologyRules: [],
+  resilienceRules: [],
+  recommendedComponentIds: [],
+  hints: [],
 } as unknown as Level;
 
 const seeded: Design = {
-  id: 'd1', levelId: 'level-1', name: null, revealedHintCount: 0, updatedAt: '',
+  id: 'd1',
+  levelId: 'level-1',
+  name: null,
+  revealedHintCount: 0,
+  updatedAt: '',
   notes: [],
   nodes: [
     { id: 'a', componentId: 'client', displayName: 'Client', note: '', x: 0, y: 0 },
@@ -44,6 +93,67 @@ describe('CanvasComponent', () => {
     store = TestBed.inject(PlaygroundStore);
     store.setCatalog(components);
     store.hydrate(level, seeded);
+  });
+
+  it('focuses a blank sticky on drop and edits it again on double-click', async () => {
+    const fixture = TestBed.createComponent(CanvasComponent);
+    fixture.autoDetectChanges();
+    fixture.componentInstance.onCreateNode({
+      data: { note: true },
+      dropPosition: { x: 10, y: 20 },
+    } as unknown as FCreateNodeEvent);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const editor = () => root.querySelector<HTMLTextAreaElement>('app-sticky-note textarea')!;
+    expect(document.activeElement).toBe(editor());
+    expect(editor().placeholder).toBeTruthy();
+    expect(editor().value).toBe('');
+    expect(store.toUpsertRequest().notes[0].text).toBe('');
+    editor().value = 'First draft';
+    editor().blur();
+    await fixture.whenStable();
+    root.querySelector('app-sticky-note .view')!.dispatchEvent(new MouseEvent('dblclick'));
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(editor());
+    expect(editor().value).toBe('First draft');
+  });
+
+  it('uses Lambda for old default worker labels and preserves custom names', () => {
+    store.hydrate(level, {
+      ...seeded,
+      nodes: [
+        { ...seeded.nodes[0], componentId: 'worker', displayName: 'Worker' },
+        { ...seeded.nodes[1], componentId: 'worker', displayName: 'Send mail' },
+      ],
+    });
+    expect(store.nodes().map((node) => node.displayName)).toEqual(['Lambda', 'Send mail']);
+  });
+
+  it('previews the selected component’s links and cost, then adds it with its connections', () => {
+    const fixture = TestBed.createComponent(CanvasComponent);
+    const controls = TestBed.createComponent(CanvasControlsComponent);
+    controls.componentRef.setInput('canvas', fixture.componentInstance);
+    const root = fixture.nativeElement as HTMLElement;
+    const action = () => {
+      controls.detectChanges();
+      return (controls.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        'button.replica',
+      );
+    };
+    store.setSelection({ nodes: ['b'], edges: [] });
+    fixture.detectChanges();
+    expect(action()).toBeNull();
+    store.connect('a', 'b');
+    fixture.detectChanges();
+    expect(action()!.textContent).toContain('1 link · +$0.20/hr');
+    action()!.click();
+    fixture.detectChanges();
+    expect(store.nodes()[2].displayName).toBe('CDN (2)');
+    expect(store.edges()[1].targetNodeId).toBe(store.nodes()[2].id);
+    expect(root.querySelector('.node-host.selected')?.textContent).toContain('CDN (2)');
+    store.toggleLock();
+    fixture.detectChanges();
+    expect(action()).toBeNull();
   });
 
   it('renders seeded nodes and a palette drop adds a node', () => {
@@ -77,6 +187,30 @@ describe('CanvasComponent', () => {
     expect(store.edges()).toHaveLength(1);
     expect(store.edges()[0].sourceNodeId).toBe('a');
     expect(store.edges()[0].targetNodeId).toBe('b');
+  });
+
+  it('accepts click connections in either order and always preserves direction', () => {
+    const fixture = TestBed.createComponent(CanvasComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('[aria-label="Input to CDN"]')!.click();
+    root.querySelector<HTMLButtonElement>('[aria-label="Output from Client"]')!.click();
+    expect(store.edges()).toMatchObject([{ sourceNodeId: 'a', targetNodeId: 'b' }]);
+    expect(fixture.componentInstance.pending()).toBeNull();
+  });
+
+  it('cancels a pending link when locked or the user presses escape', () => {
+    const fixture = TestBed.createComponent(CanvasComponent);
+    fixture.detectChanges();
+    const canvas = fixture.componentInstance;
+    canvas.choosePort('a', 'out');
+    canvas.onKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(canvas.pending()).toBeNull();
+    canvas.choosePort('a', 'out');
+    store.toggleLock();
+    fixture.detectChanges();
+    expect(canvas.pending()).toBeNull();
+    expect(store.edges()).toHaveLength(0);
   });
 
   it('ignores a connection dropped onto nothing (no target)', () => {
@@ -123,7 +257,9 @@ describe('CanvasComponent', () => {
     // Grab the FFlowComponent viewChild and stub clearSelection so the real mediator call
     // (which jsdom can't run) never executes and we can assert whether it was invoked.
     function stubClearSelection(cmp: CanvasComponent) {
-      const flow = (cmp as unknown as { flow: () => { clearSelection: () => void } | undefined }).flow();
+      const flow = (
+        cmp as unknown as { flow: () => { clearSelection: () => void } | undefined }
+      ).flow();
       expect(flow).toBeTruthy();
       return vi.spyOn(flow!, 'clearSelection').mockImplementation(() => {});
     }

@@ -15,9 +15,10 @@ describe('missions.rule (level-1)', () => {
     const client = node('client');
     const cdn = node('cdn');
     const web = node('web-server');
+    const blob = node('blob-storage');
     const r = scoreMissions(
       level1,
-      graph(level1, [client, cdn, web], [edge(client, cdn), edge(cdn, web)]),
+      graph(level1, [client, cdn, web, blob], [edge(client, cdn), edge(cdn, web), edge(web, blob)]),
     );
     expect(r.score).toBe(100);
   });
@@ -26,30 +27,32 @@ describe('missions.rule (level-1)', () => {
     const client = node('client');
     const cdn = node('cdn');
     const r = scoreMissions(level1, graph(level1, [client, cdn], [edge(client, cdn)]));
-    // 2 of 5 required (add client, add cdn, connect client->cdn) => 3/5 = 60
+    // Add client, add cdn, connect client->cdn => 3/6 = 50
     expect(r.score).toBeGreaterThan(0);
     expect(r.score).toBeLessThan(100);
   });
 
-  it('bonus mission adds points but is capped at 100', () => {
+  it('bonus missions are labelled and cannot replace required work', () => {
     const client = node('client');
     const cdn = node('cdn');
     const web = node('web-server');
     const mon = node('monitoring');
     const withBonus = scoreMissions(
       level1,
-      graph(level1, [client, cdn, web, mon], [edge(client, cdn), edge(cdn, web)]),
+      graph(level1, [client, cdn, web, mon], [edge(client, cdn)]),
     );
-    expect(withBonus.score).toBe(100);
+    expect(withBonus.score).toBe(67);
+    expect(withBonus.findings.find((f) => f.kind === 'bonus')?.ok).toBe(true);
   });
 
   it('renamed nodes still satisfy missions by component type (FR-016)', () => {
     const client = node('client', 'c', 'My Users');
     const cdn = node('cdn', 'x', 'Edge Cache');
     const web = node('web-server', 'w', 'Origin');
+    const blob = node('blob-storage');
     const r = scoreMissions(
       level1,
-      graph(level1, [client, cdn, web], [edge(client, cdn), edge(cdn, web)]),
+      graph(level1, [client, cdn, web, blob], [edge(client, cdn), edge(cdn, web), edge(web, blob)]),
     );
     expect(r.score).toBe(100);
   });

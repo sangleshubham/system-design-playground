@@ -82,7 +82,7 @@
   "recommendedComponentIds": ["client", "cdn", "load-balancer", "api-gateway", "web-server", "cache", "sql-database", "blob-storage", "message-queue", "worker", "monitoring", "stream-processor"],
   "hints": [
     "Split the system in two: an API path (Client -> Load Balancer -> API Gateway -> Web Server) for metadata and uploads, and a playback path (Client -> CDN -> Blob Storage) for watching.",
-    "Stream resumable upload parts through Web Server → Blob Storage in this level; direct Client → Blob Storage is forbidden. Wire Web Server → Message Queue → two Workers, then each Worker → Blob Storage for encoded HLS/DASH renditions.",
+    "Stream resumable upload parts through Web Server → Blob Storage in this level; direct Client → Blob Storage is forbidden. Wire Web Server → Message Queue → two Lambda functions, then each Lambda → Blob Storage for encoded HLS/DASH renditions.",
     "Front Blob Storage with the CDN for global delivery, cache hot metadata, keep the SQL Database as the source of truth, and run at least two Web Servers. Wire Message Queue → Stream Processor for watch-time analytics and each Web Server → Monitoring."
   ],
   "sourceUrl": "https://systemdesign.io/question/design-youtube-or-netflix",

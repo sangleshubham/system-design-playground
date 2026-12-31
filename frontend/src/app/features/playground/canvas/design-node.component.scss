@@ -7,13 +7,16 @@
 .card {
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 170px;
-  padding: 10px 12px;
-  border-radius: var(--radius-card);
+  gap: 8px;
+  width: 184px;
+  min-height: 64px;
+  padding: 10px 15px;
+  border-radius: 12px;
   background: var(--surface-raised);
   border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-soft);
+  box-shadow:
+    0 2px 3px #00000009,
+    0 5px 16px #00000009;
   cursor: grab;
   transition:
     box-shadow 0.15s ease,
@@ -31,10 +34,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 0;
-  font-size: 34px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  line-height: 0;
+  font-size: 30px;
   overflow: hidden;
   flex-shrink: 0;
 }
@@ -45,24 +49,23 @@
 }
 .name {
   font-weight: 600;
-  font-size: 0.85rem;
+  font-size: 13px;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 .tech {
-  font-size: 0.7rem;
+  margin-top: 2px;
+  font-size: 11px;
   color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
 }
 .rename {
   width: 100%;
   font: inherit;
   font-weight: 600;
-  font-size: 0.85rem;
+  font-size: 13px;
   padding: 1px 4px;
   border: 1px solid var(--color-primary);
   border-radius: 4px;
@@ -71,13 +74,24 @@
 }
 
 .note-btn {
-  background: none;
-  border: none;
+  position: absolute;
+  right: 7px;
+  top: -10px;
+  font-size: 14px;
+  line-height: 0;
+  opacity: 0;
+  background: var(--surface-0);
+  border: 1px solid var(--border);
   cursor: pointer;
   color: var(--text-muted);
   display: inline-flex;
   padding: 2px;
   border-radius: 4px;
+}
+:host(:hover) .note-btn,
+.note-btn:focus-visible,
+.note-btn.has-note {
+  opacity: 1;
 }
 .note-btn.has-note {
   color: var(--color-warning);
@@ -111,34 +125,72 @@
   color: var(--text-primary);
 }
 
-// Doubled class selectors: the @foblex default theme styles sockets as
-// `f-flow .f-node-input:not(.f-node)` (0,2,1), which outweighs a single
-// scoped class — these need (0,3,0)+ to own size/border/radius/background.
-// The theme's node-frame reset lives in styles.scss.
 .conn.conn-in,
 .conn.conn-out {
   position: absolute;
   top: 50%;
-  width: 14px;
-  height: 14px;
+  padding: 0;
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
   background: var(--surface-0);
-  border: 2px solid var(--color-primary);
+  border: 2px solid var(--muted);
   transform: translateY(-50%);
   cursor: crosshair;
   z-index: 2;
-  transition:
-    transform 0.12s ease,
-    background 0.12s ease;
+  transition: box-shadow 0.15s ease;
+}
+.conn::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
 }
 .conn.conn-in {
   left: -7px;
+  --ff-connector-connected-color: var(--muted);
+}
+.conn.conn-in.f-node-input-connected {
+  background: var(--surface-0);
 }
 .conn.conn-out {
   right: -7px;
+  background: var(--ink);
+  border-color: var(--ink);
 }
-.conn.conn-in:hover,
-.conn.conn-out:hover {
-  background: var(--color-primary);
-  transform: translateY(-50%) scale(1.25);
+.conn.conn-in:is(:hover, :focus-visible),
+.conn.conn-out:is(:hover, :focus-visible),
+:host(.seeking-in) .conn.conn-in,
+:host(.seeking-out) .conn.conn-out {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+:host(.seeking-in),
+:host(.seeking-out) {
+  .card {
+    cursor: crosshair;
+  }
+  .card:hover {
+    border-color: var(--accent);
+  }
+}
+
+:host(.portrait) .conn {
+  left: 50%;
+  transform: translate(-50%, -50%);
+  &.conn-in {
+    top: 0;
+  }
+  &.conn-out {
+    top: 100%;
+    right: auto;
+  }
+}
+@media (pointer: coarse) {
+  .note-btn {
+    opacity: 1;
+  }
+  .conn::before {
+    inset: -12px;
+  }
 }

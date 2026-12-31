@@ -15,6 +15,7 @@ import type { Selection } from './playground.store.js';
 export const PASTE_OFFSET = 24;
 
 export interface CopiedComponent {
+  groupIndex?: number;
   componentId: string;
   displayName: string;
   note: string;
@@ -24,6 +25,7 @@ export interface CopiedComponent {
 }
 
 export interface CopiedStickyNote {
+  groupIndex?: number;
   text: string;
   dx: number;
   dy: number;
@@ -87,15 +89,27 @@ export function captureSelection(
     }
   }
 
+  const groups = new Map<string, number>();
+  const captureGroup = (id?: string) => {
+    if (!id) return {};
+    if (!groups.has(id)) groups.set(id, groups.size);
+    return { groupIndex: groups.get(id) };
+  };
   return {
     components: components.map((c) => ({
+      ...captureGroup(c.groupId),
       componentId: c.componentId,
       displayName: c.displayName,
       note: c.note,
       dx: c.x - originX,
       dy: c.y - originY,
     })),
-    stickyNotes: notes.map((s) => ({ text: s.text, dx: s.x - originX, dy: s.y - originY })),
+    stickyNotes: notes.map((s) => ({
+      ...captureGroup(s.groupId),
+      text: s.text,
+      dx: s.x - originX,
+      dy: s.y - originY,
+    })),
     connections,
     origin: { x: originX, y: originY },
     pasteCount: 0,
@@ -117,8 +131,15 @@ export function materialize(
   const baseX = buffer.origin.x + shift;
   const baseY = buffer.origin.y + shift;
 
+  const groupIds = new Map<number, string>();
+  const restoreGroup = (index?: number) => {
+    if (index === undefined) return {};
+    if (!groupIds.has(index)) groupIds.set(index, newId());
+    return { groupId: groupIds.get(index) };
+  };
   const nodeIds = buffer.components.map(() => newId());
   const nodes: DesignNode[] = buffer.components.map((c, i) => ({
+    ...restoreGroup(c.groupIndex),
     id: nodeIds[i],
     componentId: c.componentId,
     displayName: c.displayName,
@@ -135,6 +156,7 @@ export function materialize(
 
   const stickyNotes: StickyNote[] = buffer.stickyNotes.map((s) => ({
     id: newId(),
+    ...restoreGroup(s.groupIndex),
     text: s.text,
     x: Math.round(baseX + s.dx),
     y: Math.round(baseY + s.dy),

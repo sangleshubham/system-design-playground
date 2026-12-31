@@ -45,9 +45,8 @@ function resolveDbPath(explicit?: string): string {
 /** True when the pre-feature-005 (unscoped) `designs` table is present. */
 function hasLegacyTables(db: DatabaseType): boolean {
   const designsExists =
-    db
-      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'designs'")
-      .get() !== undefined;
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'designs'").get() !==
+    undefined;
   if (!designsExists) return false;
   // A v2 `designs` table has a `workspace_id` column; a legacy one does not.
   const columns = db.prepare('PRAGMA table_info(designs)').all() as { name: string }[];
@@ -76,6 +75,30 @@ function createSchemaV2(db: DatabaseType): void {
     CREATE INDEX IF NOT EXISTS idx_designs_workspace_sandbox
       ON designs (workspace_id, updated_at DESC);
 
+    -- Keep edits when a design is overwritten or removed. Coalesce autosaves
+    -- per UTC minute, preserving local midnight boundaries in every time zone.
+    CREATE TABLE IF NOT EXISTS design_activity (
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+      edited_at TEXT NOT NULL,
+      design_id TEXT NOT NULL,
+      PRIMARY KEY (workspace_id, edited_at, design_id)
+    ) WITHOUT ROWID;
+
+    CREATE TRIGGER IF NOT EXISTS record_initial_graph AFTER INSERT ON designs
+    WHEN json_array_length(NEW.document, '$.nodes') > 0
+      OR json_array_length(NEW.document, '$.notes') > 0
+    BEGIN
+      INSERT OR IGNORE INTO design_activity (workspace_id, edited_at, design_id)
+      VALUES (NEW.workspace_id, substr(NEW.updated_at, 1, 16) || ':00.000Z', NEW.id);
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS record_graph_changes AFTER UPDATE OF document ON designs
+    WHEN json_remove(OLD.document, '$.revealedHintCount') <> json_remove(NEW.document, '$.revealedHintCount')
+    BEGIN
+      INSERT OR IGNORE INTO design_activity (workspace_id, edited_at, design_id)
+      VALUES (NEW.workspace_id, substr(NEW.updated_at, 1, 16) || ':00.000Z', NEW.id);
+    END;
+
     CREATE TABLE IF NOT EXISTS attempts (
       id           TEXT PRIMARY KEY,
       workspace_id TEXT NOT NULL REFERENCES workspaces(id),
@@ -84,6 +107,7 @@ function createSchemaV2(db: DatabaseType): void {
       created_at   TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_attempts_ws_level ON attempts (workspace_id, level_id);
+    CREATE INDEX IF NOT EXISTS idx_attempts_ws_time ON attempts (workspace_id, created_at);
 
     CREATE TABLE IF NOT EXISTS progress (
       workspace_id           TEXT PRIMARY KEY REFERENCES workspaces(id),

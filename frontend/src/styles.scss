@@ -30,14 +30,7 @@ button {
 
 // Typography
 body {
-  font-family:
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    Roboto,
-    Helvetica,
-    Arial,
-    sans-serif;
+  font-family: 'DM Sans', sans-serif;
   font-size: 15px;
   line-height: 1.5;
   color: var(--text-primary);
@@ -121,4 +114,132 @@ f-flow .f-node,
 
 .shadow-elevated {
   box-shadow: var(--shadow-elevated);
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  font-weight: 100 1000;
+  font-display: swap;
+  src: url('/fonts/dm-sans-normal.woff2') format('woff2');
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.035em;
+  font-weight: 700;
+}
+a {
+  color: inherit;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button,
+select,
+summary {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 0.16s,
+    color 0.16s,
+    border-color 0.16s,
+    transform 0.16s,
+    box-shadow 0.16s;
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+app-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.wrap {
+  width: min(1180px, 90%);
+  margin-inline: auto;
+}
+.eyebrow {
+  font: 600 11px/1.45 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.105em;
+  color: var(--muted);
+}
+.action {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  color: var(--ink);
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 0 16px;
+  min-height: 40px;
+  font-weight: 650;
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px #161c240b;
+  app-icon {
+    font-size: 17px;
+  }
+  &:hover:not(:disabled) {
+    background: var(--surface-1);
+    border-color: var(--border-strong);
+  }
+  &.solid {
+    background: var(--ink);
+    color: var(--paper);
+    border-color: transparent;
+  }
+  &.solid:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink), var(--paper) 15%);
+  }
+  &.hot {
+    color: white;
+    background: #dc4116;
+    border-color: #cc3f16;
+    box-shadow:
+      0 2px 3px #c34b1520,
+      inset 0 1px #ffffff38;
+  }
+  &.hot:hover:not(:disabled) {
+    background: #c83810;
+    border-color: #bd3917;
+    transform: translateY(-1px);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -22,6 +22,12 @@ const result: AttemptResult = {
 
 describe('ResultsDialogComponent', () => {
   beforeEach(() => {
+    HTMLDialogElement.prototype.showModal ??= function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close ??= function () {
+      this.open = false;
+    };
     TestBed.configureTestingModule({ imports: [ResultsDialogComponent] });
   });
 
@@ -62,5 +68,34 @@ describe('ResultsDialogComponent', () => {
     last.componentRef.setInput('result', { ...result, passed: true, total: 100 });
     last.detectChanges();
     expect((last.nativeElement as HTMLElement).textContent).not.toContain('Next level');
+  });
+
+  it('prioritizes the first missing requirement over a bonus and offers AI only when enabled', () => {
+    const fixture = TestBed.createComponent(ResultsDialogComponent);
+    fixture.componentRef.setInput('result', {
+      ...result,
+      feedback: [
+        {
+          dimension: 'missions',
+          score: 50,
+          findings: [
+            { ok: false, kind: 'summary', message: '1/2 required missions complete' },
+            { ok: false, kind: 'bonus', message: 'Add Monitoring' },
+            { ok: false, kind: 'required', message: 'Connect Client → CDN.' },
+          ],
+        },
+      ],
+    });
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.focus')?.textContent).toContain('Connect Client → CDN.');
+    expect(root.textContent).not.toContain('Add Monitoring');
+    expect(root.textContent).not.toContain('AI review');
+    let requested = false;
+    fixture.componentInstance.aiReview.subscribe(() => (requested = true));
+    fixture.componentRef.setInput('aiAvailable', true);
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('footer button')!.click();
+    expect(requested).toBe(true);
   });
 });

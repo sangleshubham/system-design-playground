@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -16,8 +16,26 @@ class ResizeObserverStub {
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver ??= ResizeObserverStub;
 
 const components: Component[] = [
-  { id: 'client', name: 'Client', tech: 'Browser', category: 'user', description: '', costPerHr: 0, latencyMs: 0, icon: 'user' },
-  { id: 'cache', name: 'Cache', tech: 'Redis', category: 'caching', description: '', costPerHr: 0.1, latencyMs: 1, icon: 'caching' },
+  {
+    id: 'client',
+    name: 'Client',
+    tech: 'Browser',
+    category: 'user',
+    description: '',
+    costPerHr: 0,
+    latencyMs: 0,
+    icon: 'user',
+  },
+  {
+    id: 'cache',
+    name: 'Cache',
+    tech: 'Redis',
+    category: 'caching',
+    description: '',
+    costPerHr: 0.1,
+    latencyMs: 1,
+    icon: 'caching',
+  },
 ];
 
 const design: Design = {
@@ -37,11 +55,43 @@ describe('SandboxPage', () => {
       imports: [SandboxPage],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ designId: 'sb1' })) } },
+        {
+          provide: ActivatedRoute,
+          useValue: { paramMap: of(convertToParamMap({ designId: 'sb1' })) },
+        },
         { provide: ContentApi, useValue: { getComponents: () => of(components) } },
-        { provide: SandboxApi, useValue: { get: () => of(design), update: () => of({ updatedAt: '' }) } },
+        {
+          provide: SandboxApi,
+          useValue: { get: () => of(design), update: () => of({ updatedAt: '' }) },
+        },
       ],
     });
+  });
+
+  it('opens component notes in one click and saves drafts and clean graphs with Mod+S', async () => {
+    const update = vi.spyOn(TestBed.inject(SandboxApi), 'update');
+    const fixture = TestBed.createComponent(SandboxPage);
+    fixture.autoDetectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('.note-btn')!.click();
+    await fixture.whenStable();
+    const area = root.querySelector<HTMLTextAreaElement>('.note-popover textarea')!;
+    expect(document.activeElement).toBe(area);
+    area.value = 'Queue consumer';
+    const event = new KeyboardEvent('keydown', {
+      key: 's',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    area.dispatchEvent(event);
+    await fixture.whenStable();
+    expect(event.defaultPrevented).toBe(true);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0][1].nodes[0].note).toBe('Queue consumer');
+    expect(fixture.componentInstance.saveStatus()).toBe('saved');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true }));
+    expect(update).toHaveBeenCalledTimes(2);
   });
 
   it('loads the design and shows its name, with no missions or RUN (FR-030)', () => {

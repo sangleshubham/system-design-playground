@@ -18,10 +18,11 @@ describe('flow.rule', () => {
     expect(r.findings.some((f) => /Client/i.test(f.message))).toBe(true);
   });
 
-  it('a lone Client (no downstream) scores 100', () => {
+  it('a lone Client has no request flow', () => {
     const client = node('client');
     const r = scoreFlow(graph(level1, [client], []));
-    expect(r.score).toBe(100);
+    expect(r.score).toBe(0);
+    expect(r.findings[0].ok).toBe(false);
   });
 
   it('all components reachable from the Client scores 100', () => {
@@ -38,6 +39,8 @@ describe('flow.rule', () => {
     const orphan = node('web-server', 'orphan');
     const r = scoreFlow(graph(level1, [client, cdn, orphan], [edge(client, cdn)]));
     expect(r.score).toBeLessThan(100);
-    expect(r.findings.some((f) => !f.ok && /orphan/i.test(f.message))).toBe(true);
+    expect(r.findings.some((f) => !f.ok && /web.server.*is unreachable/i.test(f.message))).toBe(
+      true,
+    );
   });
 });

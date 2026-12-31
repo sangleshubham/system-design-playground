@@ -1,7 +1,6 @@
 /**
- * Scoring engine entry point. Runs all five dimension rules, computes the weighted total
- * (Missions .30, Flow .20, Topology .20, Efficiency .15, Resilience .15), and assembles
- * the per-dimension feedback. Pure and fast (< 200 ms for a 50-node design).
+ * Scoring engine entry point. Scale credit for quality by required mission coverage
+ * (Missions .30, Flow .20, Topology .20, Efficiency .15, Resilience .15).
  */
 import type {
   Component,
@@ -57,12 +56,15 @@ export function evaluateDesign(args: EvaluateArgs): EvaluationResult {
   const efficiency = scoreEfficiency(args.level, g);
   const resilience = scoreResilience(args.level, g);
 
+  // Only award quality points for what the learner has built. Otherwise even a
+  // single client earns points for low cost and avoiding forbidden connections.
+  const credit = (score: number) => Math.round(score * missions.coverage);
   const scores: Scores = {
     missions: missions.score,
-    flow: flow.score,
-    topology: topology.score,
-    efficiency: efficiency.score,
-    resilience: resilience.score,
+    flow: credit(flow.score),
+    topology: credit(topology.score),
+    efficiency: credit(efficiency.score),
+    resilience: credit(resilience.score),
   };
 
   const totalRaw =
@@ -71,14 +73,21 @@ export function evaluateDesign(args: EvaluateArgs): EvaluationResult {
     scores.topology * WEIGHTS.topology +
     scores.efficiency * WEIGHTS.efficiency +
     scores.resilience * WEIGHTS.resilience;
-  const total = Math.round(totalRaw * 10) / 10;
+  // Required missions and architectural constraints cannot be traded for
+  // savings elsewhere. Preserve the single pass threshold in stored history.
+  const complete =
+    missions.coverage === 1 &&
+    flow.score === 100 &&
+    topology.score === 100 &&
+    resilience.score === 100;
+  const total = Math.min(complete ? 100 : PASS_THRESHOLD - 1, Math.round(totalRaw * 10) / 10);
 
   const feedback: DimensionFeedback[] = [
-    { dimension: 'missions', score: missions.score, findings: missions.findings },
-    { dimension: 'flow', score: flow.score, findings: flow.findings },
-    { dimension: 'topology', score: topology.score, findings: topology.findings },
-    { dimension: 'efficiency', score: efficiency.score, findings: efficiency.findings },
-    { dimension: 'resilience', score: resilience.score, findings: resilience.findings },
+    { dimension: 'missions', score: scores.missions, findings: missions.findings },
+    { dimension: 'flow', score: scores.flow, findings: flow.findings },
+    { dimension: 'topology', score: scores.topology, findings: topology.findings },
+    { dimension: 'efficiency', score: scores.efficiency, findings: efficiency.findings },
+    { dimension: 'resilience', score: scores.resilience, findings: resilience.findings },
   ];
 
   return { scores, total, passed: total >= PASS_THRESHOLD, feedback };

@@ -60,11 +60,29 @@ describe('resilience.rule', () => {
     expect(r.findings.some((f) => !f.ok)).toBe(true);
   });
 
-  it('requires-companion is vacuously satisfied when the component is absent', () => {
+  it('requires-companion earns no credit when the component is absent', () => {
     const client = node('client');
     const cdn = node('cdn');
     const r = scoreResilience(level1, graph(level1, [client, cdn], [edge(client, cdn)]));
-    expect(r.score).toBe(100);
+    expect(r.score).toBe(0);
+  });
+
+  it('two servers with only one capable of reaching the database cannot fail over', () => {
+    const client = node('client');
+    const lb = node('load-balancer');
+    const web1 = node('web-server');
+    const web2 = node('web-server');
+    const db = node('sql-database');
+    const r = scoreResilience(
+      level2,
+      graph(
+        level2,
+        [client, lb, web1, web2, db],
+        [edge(client, lb), edge(lb, web1), edge(lb, web2), edge(web1, db)],
+      ),
+    );
+    expect(r.score).toBe(0);
+    expect(r.findings[0].message).toContain('connections');
   });
 
   it('surfaces a generic single-point-of-failure advisory without changing the score', () => {

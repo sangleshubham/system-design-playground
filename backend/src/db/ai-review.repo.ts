@@ -92,17 +92,22 @@ export class AiReviewRepo {
   /**
    * Newest review for this exact design across all configured models within a workspace.
    * `rowid DESC` breaks ties when two rows share a millisecond-resolution `created_at`
-   * (e.g. flash then pro, requested back-to-back) so the most recently inserted row wins.
+   * (e.g. flash then deep, requested back-to-back) so the most recently inserted row wins.
    */
-  findLatestForHash(workspaceId: string, levelId: string, designHash: string): AiReview | null {
+  findLatestForHashes(
+    workspaceId: string,
+    levelId: string,
+    flashHash: string,
+    deepHash: string,
+  ): AiReview | null {
     const row = this.db
       .prepare(
         `SELECT * FROM ai_reviews
-         WHERE workspace_id = ? AND level_id = ? AND design_hash = ?
+         WHERE workspace_id = ? AND level_id = ? AND design_hash IN (?, ?)
          ORDER BY created_at DESC, rowid DESC
          LIMIT 1`,
       )
-      .get(workspaceId, levelId, designHash) as AiReviewRow | undefined;
+      .get(workspaceId, levelId, flashHash, deepHash) as AiReviewRow | undefined;
     return row ? rowToAiReview(row) : null;
   }
 

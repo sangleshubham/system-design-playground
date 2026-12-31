@@ -4,8 +4,8 @@
   "order": 1,
   "title": "The Static App",
   "difficulty": "easy",
-  "summary": "Serve a personal portfolio site to the world — fast, cheap, and everywhere.",
-  "narrative": "You've built a beautiful static portfolio: HTML, CSS, a few images. It works perfectly on your laptop. Now the whole world wants to see it, and a single server on your desk won't cut it.\n\nThe challenge is deceptively simple: get static content to visitors anywhere on Earth with low latency, without melting your one origin server every time a link goes viral. The lesson of this level is the single most important trick in web performance — push content to the edge and keep clients away from the origin.\n\nLay out a delivery path from the visitor's browser, through a content delivery network, back to the server and its asset storage. Get the flow right and the internet feels instant.",
+  "summary": "Deliver a portfolio site worldwide. Keep repeat visits fast and make sure a new page can still load.",
+  "narrative": "A designer shares a portfolio with thousands of people. Every browser needs the same files. How can you avoid sending every request to the same server?\n\nA content delivery network (CDN) keeps copies near visitors. On a cache hit the CDN can return the file immediately. On a miss it asks the origin web server for the file, then keeps a copy for later. The origin reads the original file from durable blob storage.\n\nBuild the path for a cache miss. Use Trace flow to follow a new request and decide where a repeat request could stop.",
   "objectives": ["CDN & the edge", "Origin protection", "Static asset storage"],
   "specs": {
     "functional": [
@@ -33,6 +33,7 @@
     { "id": "m3", "kind": "add", "componentId": "web-server", "label": "Add a Web Server as the origin" },
     { "id": "m4", "kind": "connect", "fromComponentId": "client", "toComponentId": "cdn", "label": "Route the Client through the CDN" },
     { "id": "m5", "kind": "connect", "fromComponentId": "cdn", "toComponentId": "web-server", "label": "Let the CDN reach the origin Web Server on a miss" },
+    { "id": "origin-storage", "kind": "connect", "fromComponentId": "web-server", "toComponentId": "blob-storage", "label": "Fetch original files from Blob Storage" },
     { "id": "m6", "kind": "add", "componentId": "monitoring", "label": "Add Monitoring & Alerting", "bonus": true }
   ],
   "topologyRules": [
@@ -60,8 +61,8 @@
   ],
   "recommendedComponentIds": ["client", "cdn", "web-server", "blob-storage", "monitoring"],
   "hints": [
-    "Every design starts with the Client. Drag it on first, then think about what the request touches next.",
-    "The CDN sits between the Client and the origin. Wire Client → CDN → Web Server.",
-    "The Web Server reads its files from Blob Storage — connect them so your assets have a durable home."
+    "Start with a Client and a CDN. Select the solid dot on the Client, then the hollow dot on the CDN.",
+    "When a file is missing from the CDN, the CDN asks the origin. Connect CDN → Web Server.",
+    "The Web Server needs a durable source for files. Connect Web Server → Blob Storage."
   ]
 }

@@ -5,7 +5,7 @@
   "title": "Credit Card Processing",
   "difficulty": "expert",
   "summary": "Charge cards through a payment provider with tokenisation, idempotency keys, webhooks, a double-entry ledger and an outbox.",
-  "narrative": "Build the payment system of an e-commerce platform. We use a payment service provider (PSP) such as Stripe or Adyen, played here by the Payment Service, and never talk to card networks directly. The Client is the shopper's checkout page or app: it tokenises the card with the PSP's SDK, sending card details straight to the PSP, so raw card numbers never touch our servers and we stay out of most PCI scope; only the token reaches POST /payments through the API Gateway. Plan for ~1 M payments/day ≈ 12 TPS on average and Black Friday peaks ~100× ≈ 1–2 K TPS, while each PSP call takes ~1–3 s. For global payments, route by currency and region to the right PSP or acquirer, store amounts as integer minor units with their currency, and convert at a quoted FX rate.\n\nPOST /payments requires an idempotency key. The Web Server applies per-merchant limits with the Rate Limiter and gets a fraud score from the ML Model Server before the charge, declining or reviewing risky payments. It writes the payment row in SQL (state PENDING, unique idempotency key) before calling the PSP, and passes the same key to the PSP, which deduplicates a retried request instead of charging twice. Success is marked from the PSP's synchronous response or from its webhook, which the PSP sends asynchronously to the API Gateway with a signature we verify. Both paths apply the same idempotent conditional update, PENDING → SUCCEEDED or FAILED only while the row is still PENDING, so whichever arrives second is a no-op. In that same transaction a success writes balanced double-entry ledger lines (debit a receivable from the PSP, credit a payable to the merchant) and a payment-succeeded event into an outbox table; a failure is recorded with the decline reason. A timeout or unknown result stays PENDING with a status-check event in the outbox, and a Worker resolves it by querying the PSP for that payment's status, never by blindly retrying a new charge.\n\nAn outbox relay publishes the events to the Message Queue after commit. Delivery is at least once, so Workers handle each event idempotently by event id: they update the wallet, send receipts and run status checks against the PSP for timed-out payments. Retryable errors back off exponentially, and messages that keep failing land in a Dead Letter Queue for manual review. Bursts are absorbed by scaling the stateless services out, sharding the database by merchant or payment id, per-merchant rate limits that protect the downstream PSPs, and moving post-processing onto the queue. Nightly reconciliation compares the ledger with the PSP's settlement files; optionally Workers load both into a Data Warehouse for reconciliation and reporting, and Monitoring tracks decline rates, PSP latency and stuck PENDING payments.",
+  "narrative": "Build the payment system of an e-commerce platform. We use a payment service provider (PSP) such as Stripe or Adyen, played here by the Payment Service, and never talk to card networks directly. The Client is the shopper's checkout page or app: it tokenises the card with the PSP's SDK, sending card details straight to the PSP, so raw card numbers never touch our servers and we stay out of most PCI scope; only the token reaches POST /payments through the API Gateway. Plan for ~1 M payments/day ≈ 12 TPS on average and Black Friday peaks ~100× ≈ 1–2 K TPS, while each PSP call takes ~1–3 s. For global payments, route by currency and region to the right PSP or acquirer, store amounts as integer minor units with their currency, and convert at a quoted FX rate.\n\nPOST /payments requires an idempotency key. The Web Server applies per-merchant limits with the Rate Limiter and gets a fraud score from the ML Model Server before the charge, declining or reviewing risky payments. It writes the payment row in SQL (state PENDING, unique idempotency key) before calling the PSP, and passes the same key to the PSP, which deduplicates a retried request instead of charging twice. Success is marked from the PSP's synchronous response or from its webhook, which the PSP sends asynchronously to the API Gateway with a signature we verify. Both paths apply the same idempotent conditional update, PENDING → SUCCEEDED or FAILED only while the row is still PENDING, so whichever arrives second is a no-op. In that same transaction a success writes balanced double-entry ledger lines (debit a receivable from the PSP, credit a payable to the merchant) and a payment-succeeded event into an outbox table; a failure is recorded with the decline reason. A timeout or unknown result stays PENDING with a status-check event in the outbox, and a Lambda function resolves it by querying the PSP for that payment's status, never by blindly retrying a new charge.\n\nAn outbox relay publishes the events to the Message Queue after commit. Delivery is at least once, so Lambda functions handle each event idempotently by event id: they update the wallet, send receipts and run status checks against the PSP for timed-out payments. Retryable errors back off exponentially, and messages that keep failing land in a Dead Letter Queue for manual review. Bursts are absorbed by scaling the stateless services out, sharding the database by merchant or payment id, per-merchant rate limits that protect the downstream PSPs, and moving post-processing onto the queue. Nightly reconciliation compares the ledger with the PSP's settlement files; optionally Lambda functions load both into a Data Warehouse for reconciliation and reporting, and Monitoring tracks decline rates, PSP latency and stuck PENDING payments.",
   "objectives": ["Card tokenisation", "Idempotent payment state", "Webhooks & double-entry ledger", "Bursts & reconciliation"],
   "specs": {
     "functional": [
@@ -13,13 +13,13 @@
       "Require an idempotency key; write the PENDING payment row before calling the PSP and pass the same key to it",
       "Apply per-merchant rate limits and score fraud with the ML Model Server before the charge",
       "Mark success or failure from the synchronous response or the PSP webhook with one idempotent conditional update that also writes double-entry ledger lines and an outbox event",
-      "Process payment events with Workers for wallet updates, receipts and PSP status checks on timed-out payments; retry with exponential backoff, then a Dead Letter Queue"
+      "Process payment events with Lambda functions for wallet updates, receipts and PSP status checks on timed-out payments; retry with exponential backoff, then a Dead Letter Queue"
     ],
     "nonFunctional": [
       "~1 M payments/day ≈ 12 TPS average; Black Friday peaks ~100× ≈ 1–2 K TPS; PSP calls take ~1–3 s",
       "Never charge twice: retries reuse the idempotency key and unknown results are resolved by a status query",
       "Keep raw card numbers off our servers to stay out of most PCI scope",
-      "Survive a Web Server or Worker failure without losing payment events",
+      "Survive a Web Server or Lambda failure without losing payment events",
       "Support global payments: route by currency and region, store integer minor units with currency, convert at a quoted FX rate"
     ],
     "constraints": [
@@ -36,7 +36,7 @@
       "Database sharded by merchant or payment id; nightly reconciliation against PSP settlement files"
     ],
     "tradeoff": "Writing state before the PSP call and resolving unknown results by query costs latency and extra calls but prevents double charges. Accepting both synchronous responses and webhooks makes completion fast and reliable but requires idempotent, order-tolerant updates. The outbox and queue decouple post-processing from the charge, so receipts and wallet updates lag the payment by seconds.",
-    "bonus": "Connect Worker → Data Warehouse for reconciliation and reporting, and add Monitoring for declines, PSP latency and stuck payments."
+    "bonus": "Connect Lambda → Data Warehouse for reconciliation and reporting, and add Monitoring for declines, PSP latency and stuck payments."
   },
   "missions": [
     { "id": "m1", "kind": "connect", "fromComponentId": "client", "toComponentId": "payment-service", "label": "Tokenise the card with the PSP's SDK" },
@@ -78,7 +78,7 @@
     {
       "kind": "no-spof",
       "componentId": "worker",
-      "message": "Run at least two Workers so receipts, wallet updates and status checks keep flowing after one fails."
+      "message": "Run at least two Lambda functions so receipts, wallet updates and status checks keep flowing after one fails."
     },
     {
       "kind": "requires-companion",
@@ -90,8 +90,8 @@
   "recommendedComponentIds": ["client", "payment-service", "api-gateway", "web-server", "rate-limiter", "ml-model-server", "sql-database", "message-queue", "worker", "dead-letter-queue", "data-warehouse", "monitoring"],
   "hints": [
     "Connect Client → Payment Service to tokenise the card, and Client → API Gateway → Web Server for POST /payments. Wire Web Server → Rate Limiter, → ML Model Server for the fraud score and → SQL Database for payment state.",
-    "Write the PENDING row first, then call Web Server → Payment Service with the same idempotency key, and connect Payment Service → API Gateway for webhooks. Publish outbox events Web Server → Message Queue → Worker, with Worker → SQL and Worker → Payment Service for status checks.",
-    "Run two Web Servers and two Workers. Each Web Server reaches the Rate Limiter, ML Model Server, SQL, Payment Service, the queue and Monitoring; the queue feeds both Workers and a Dead Letter Queue, and each Worker reaches SQL, Payment Service and the Data Warehouse."
+    "Write the PENDING row first, then call Web Server → Payment Service with the same idempotency key, and connect Payment Service → API Gateway for webhooks. Publish outbox events Web Server → Message Queue → Lambda, with Lambda → SQL and Lambda → Payment Service for status checks.",
+    "Run two Web Servers and two Lambda functions. Each Web Server reaches the Rate Limiter, ML Model Server, SQL, Payment Service, the queue and Monitoring; the queue feeds both Lambda functions and a Dead Letter Queue, and each Lambda reaches SQL, Payment Service and the Data Warehouse."
   ],
   "sourceUrl": "https://systemdesign.io/question/design-a-credit-card-processing-system",
   "tips": [

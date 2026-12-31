@@ -1,0 +1,102 @@
+<dialog
+  #dialog
+  aria-labelledby="outage-heading"
+  (cancel)="$event.preventDefault(); close()"
+  (pointerdown)="$event.target === dialog && close()"
+>
+  <div class="sheet">
+    <header>
+      <app-icon name="pulse" />
+      <h2 id="outage-heading">Test outage</h2>
+      <button type="button" class="close" (click)="close()" aria-label="Close outage test">
+        <app-icon name="close" />
+      </button>
+    </header>
+    <div class="content">
+      <div class="endpoints">
+        <label
+          >From
+          <select #from (change)="changeSource(from.value)">
+            @for (item of items; track item.id) {
+              <option [value]="item.id" [selected]="item.id === source()">{{ item.name }}</option>
+            }
+          </select>
+        </label>
+        <app-icon name="arrow" />
+        <label
+          >To
+          <select #to (change)="changeDestination(to.value)">
+            @for (item of items; track item.id) {
+              <option [value]="item.id" [selected]="item.id === destination()">
+                {{ item.name }}
+              </option>
+            }
+          </select>
+        </label>
+      </div>
+
+      @let result = route();
+      <section class="result" role="status" [class.blocked]="!result.path.length">
+        <div class="headline">
+          <app-icon [name]="result.path.length ? 'check' : 'alert'" />
+          <strong>{{ result.title }}</strong>
+          @if (result.path.length) {
+            <span
+              >{{ result.path.length - 1 }} {{ result.path.length === 2 ? 'hop' : 'hops' }}</span
+            >
+          }
+        </div>
+        @if (result.path.length) {
+          <ol aria-label="Current route">
+            @for (name of result.path; track $index) {
+              <li>
+                @if (!$first) {
+                  <app-icon name="arrow" />
+                }
+                <span>{{ name }}</span>
+              </li>
+            }
+          </ol>
+        } @else if (!result.previous) {
+          <p>No arrows lead from the source to this destination, even with everything online.</p>
+        }
+        @if (result.previous) {
+          <p>Before the outage · {{ result.previous }}</p>
+        } @else if (result.path.length) {
+          <p>
+            {{
+              offline().size
+                ? 'The original route is still available.'
+                : 'Stop a component below to see how the route changes.'
+            }}
+          </p>
+        }
+      </section>
+
+      <div class="summary">
+        <strong aria-live="polite">{{ offline().size }} offline · {{ cutOff() }} cut off</strong>
+        <button type="button" [disabled]="!offline().size" (click)="restoreAll()">
+          Restore all
+        </button>
+      </div>
+      <ul>
+        @for (row of rows(); track row.id) {
+          <li [class.offline]="row.status === 'Offline'" [class.lost]="row.status === 'Cut off'">
+            <app-icon [name]="row.icon" />
+            <span class="name">{{ row.name }}</span>
+            <span class="state">{{ row.status }}</span>
+            @let action = offline().has(row.id) ? 'Restore' : 'Stop';
+            <button
+              type="button"
+              [attr.aria-label]="action + ' ' + row.name"
+              (click)="toggle(row.id)"
+            >
+              {{ action }}
+            </button>
+          </li>
+        }
+      </ul>
+    </div>
+    <footer>This test follows arrows only. Your design and score stay unchanged.</footer>
+  </div>
+</dialog>

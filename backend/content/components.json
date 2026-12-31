@@ -113,10 +113,10 @@
   },
   {
     "id": "worker",
-    "name": "Worker",
-    "tech": "Celery / BullMQ",
+    "name": "Lambda",
+    "tech": "AWS Lambda",
     "category": "compute",
-    "description": "Background process that consumes jobs from a queue and performs asynchronous work.",
+    "description": "Runs a serverless function in response to events, such as messages arriving in a queue.",
     "costPerHr": 0.35,
     "latencyMs": 50,
     "icon": "aws-lambda"

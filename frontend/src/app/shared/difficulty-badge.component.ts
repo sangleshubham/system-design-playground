@@ -10,29 +10,39 @@ import type { Difficulty } from '../core/models.js';
   styles: [
     `
       .badge {
-        display: inline-block;
-        padding: 2px 10px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 9px;
         border-radius: 999px;
         font-size: 0.72rem;
         font-weight: 700;
         text-transform: capitalize;
         letter-spacing: 0.02em;
-        color: #fff;
+        color: var(--tone);
+        background: color-mix(in srgb, var(--tone) 10%, var(--surface-0));
+      }
+      .badge::before {
+        content: '';
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
       }
       .badge[data-difficulty='easy'] {
-        background: var(--difficulty-easy);
+        --tone: var(--difficulty-easy);
       }
       .badge[data-difficulty='medium'] {
-        background: var(--difficulty-medium);
+        --tone: var(--difficulty-medium);
       }
       .badge[data-difficulty='hard'] {
-        background: var(--difficulty-hard);
+        --tone: var(--difficulty-hard);
       }
       .badge[data-difficulty='expert'] {
-        background: var(--difficulty-expert);
+        --tone: var(--difficulty-expert);
       }
       .badge[data-difficulty='legendary'] {
-        background: var(--difficulty-legendary);
+        --tone: var(--difficulty-legendary);
       }
     `,
   ],

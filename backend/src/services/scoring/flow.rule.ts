@@ -16,27 +16,35 @@ export function scoreFlow(g: ResolvedGraph): RuleResult {
 
   if (clients.length === 0) {
     if (g.nodes.length === 0) {
-      return { score: 0, findings: [{ ok: false, message: 'The canvas is empty — start with a Client.' }] };
+      return {
+        score: 0,
+        findings: [{ ok: false, message: 'The canvas is empty — start with a Client.' }],
+      };
     }
     return {
       score: 0,
       findings: [
-        { ok: false, message: 'No Client on the canvas — every request must originate from the user.' },
+        {
+          ok: false,
+          message: 'No Client on the canvas — every request must originate from the user.',
+        },
       ],
     };
   }
 
   if (nonClient.length === 0) {
     return {
-      score: 100,
-      findings: [{ ok: true, message: 'Add components downstream of the Client to build a flow.' }],
+      score: 0,
+      findings: [{ ok: false, message: 'Connect the Client to the first service.' }],
     };
   }
 
   const reachable = reachableFrom(g, clients);
   const orphans = nonClient.filter((n) => !reachable.has(n.id));
   const reachableCount = nonClient.length - orphans.length;
-  const score = Math.round((100 * reachableCount) / nonClient.length);
+  const score = orphans.length
+    ? Math.min(99, Math.round((100 * reachableCount) / nonClient.length))
+    : 100;
 
   const findings: RuleResult['findings'] = [];
   if (orphans.length === 0) {
@@ -52,7 +60,7 @@ export function scoreFlow(g: ResolvedGraph): RuleResult {
     for (const o of orphans) {
       findings.push({
         ok: false,
-        message: `${nodeLabel(g, o)} is orphaned — nothing connects it to the Client's request path.`,
+        message: `${nodeLabel(g, o)} is unreachable. Connect it to the Client’s request path or remove it.`,
       });
     }
   }

@@ -19,7 +19,9 @@ function toApiError(err: unknown): AiReviewApiError {
     const body = err.error as { error?: { code?: string; message?: string } } | null;
     return {
       code: body?.error?.code ?? 'ai_upstream_error',
-      message: body?.error?.message ?? `Request failed (${err.status}).`,
+      message:
+        body?.error?.message ??
+        'Could not reach the review service. Check your connection and try again.',
     };
   }
   return { code: 'ai_upstream_error', message: 'Request failed.' };
@@ -35,13 +37,14 @@ export class AiReviewApi {
    * The returned Observable is cold — unsubscribing (the panel's Cancel button) aborts
    * the underlying HTTP request, standing in for an AbortSignal in Angular's HttpClient.
    */
-  requestReview(levelId: string, opts: AiReviewRequestOptions = {}): Observable<AiReviewPostResponse> {
+  requestReview(
+    levelId: string,
+    opts: AiReviewRequestOptions = {},
+  ): Observable<AiReviewPostResponse> {
     return this.http
-      .post<AiReviewPostResponse>(
-        `/api/v1/levels/${encodeURIComponent(levelId)}/ai-review`,
-        opts,
-        { context: new HttpContext().set(SKIP_ERROR_TOAST, true) },
-      )
+      .post<AiReviewPostResponse>(`/api/v1/levels/${encodeURIComponent(levelId)}/ai-review`, opts, {
+        context: new HttpContext().set(SKIP_ERROR_TOAST, true),
+      })
       .pipe(catchError((err: unknown) => throwError(() => toApiError(err))));
   }
 

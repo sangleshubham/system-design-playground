@@ -10,13 +10,7 @@
  */
 
 export type Category =
-  | 'user'
-  | 'networking'
-  | 'compute'
-  | 'storage'
-  | 'caching'
-  | 'messaging'
-  | 'services';
+  'user' | 'networking' | 'compute' | 'storage' | 'caching' | 'messaging' | 'services';
 
 export interface Component {
   id: string;
@@ -111,6 +105,7 @@ export interface Level {
 }
 
 export interface DesignNode {
+  groupId?: string;
   id: string;
   componentId: string;
   displayName: string;
@@ -126,6 +121,7 @@ export interface DesignEdge {
 }
 
 export interface StickyNote {
+  groupId?: string;
   id: string;
   text: string;
   x: number;
@@ -153,6 +149,8 @@ export interface DesignUpsertRequest {
 export type Dimension = 'missions' | 'flow' | 'topology' | 'efficiency' | 'resilience';
 
 export interface Finding {
+  /** Omitted on structural checks and attempts saved before guided feedback. */
+  kind?: 'summary' | 'required' | 'bonus' | 'advice';
   ok: boolean;
   message: string;
 }
@@ -225,7 +223,14 @@ export interface MapView {
   totals: { completed: number; levels: number };
 }
 
+export interface DailyActivity {
+  date: string;
+  designs: number;
+  checks: number;
+}
+
 export interface HomeView {
+  activity: DailyActivity[];
   lab: { completed: number; levels: number; percent: number };
   continue: { levelId: string; title: string; updatedAt: string } | null;
   recommendedNext: { levelId: string; title: string } | null;
@@ -244,31 +249,12 @@ export interface ApiErrorBody {
 
 /* --------- AI design review (feature 002) --------- */
 
-export type AiDimensionName =
-  | 'requirements-fit'
-  | 'scalability'
-  | 'reliability'
-  | 'efficiency'
-  | 'operability';
-
-export interface AiDimension {
-  name: AiDimensionName;
-  score: number;
-  comment: string;
-}
-
 export interface AiReviewPayload {
-  score: number;
-  verdict: string;
-  dimensions: AiDimension[];
-  strengths: string[];
-  gaps: string[];
-  realWorldComparison: {
-    referenceArchitecture: string;
-    matches: string[];
-    differences: string[];
-  };
-  nextSteps: string[];
+  nextStep: string;
+  why: string;
+  findings?: string[];
+  tradeoffs?: string[];
+  test?: string;
 }
 
 export interface AiReview {
@@ -276,7 +262,7 @@ export interface AiReview {
   levelId: string;
   designHash: string;
   model: string;
-  reasoningEffort: 'high' | 'max';
+  reasoningEffort: 'none' | 'low' | 'high' | 'max';
   payload: AiReviewPayload;
   usage: { promptTokens: number; completionTokens: number; latencyMs: number };
   createdAt: string;

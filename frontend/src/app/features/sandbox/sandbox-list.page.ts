@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { switchMap } from 'rxjs';
+import { exampleGraph, examples, type Example } from './templates';
+import { switchMap, finalize } from 'rxjs';
 import { SandboxApi } from '../../core/api/sandbox.api.js';
 import { ConfirmDialogService } from '../../shared/confirm-dialog.service.js';
 import { AppIcon } from '../../shared/app-icon.component.js';
@@ -25,8 +26,11 @@ export class SandboxListPage {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
+  readonly examples = examples;
+  readonly pending = signal(false);
   readonly designs = signal<SandboxSummary[]>([]);
   readonly loaded = signal(false);
+  readonly draft = signal('');
   readonly creating = signal(false);
   readonly editingId = signal<string | null>(null);
 
@@ -45,6 +49,7 @@ export class SandboxListPage {
   }
 
   startCreate(): void {
+    this.draft.set('');
     this.creating.set(true);
   }
 
@@ -52,13 +57,17 @@ export class SandboxListPage {
     this.creating.set(false);
   }
 
-  create(value: string): void {
+  create(value: string, example?: Example): void {
     const name = value.trim();
-    if (!name) return;
+    if (!name || this.pending()) return;
+    this.pending.set(true);
     this.creating.set(false);
     this.sandboxApi
-      .create(name)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .create(name, example ? exampleGraph(example, window.innerWidth < 600) : undefined)
+      .pipe(
+        finalize(() => this.pending.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe((design) => this.router.navigate(['/sandbox', design.id]));
   }
 
@@ -71,6 +80,7 @@ export class SandboxListPage {
   }
 
   commitRename(id: string, value: string): void {
+    if (this.editingId() !== id) return;
     this.editingId.set(null);
     const name = value.trim();
     if (!name) return;
@@ -79,7 +89,11 @@ export class SandboxListPage {
       .get(id)
       .pipe(
         switchMap((d) =>
-          this.sandboxApi.update(id, { nodes: d.nodes, edges: d.edges, notes: d.notes, name }),
+          this.sandboxApi.update(
+            id,
+            { nodes: d.nodes, edges: d.edges, notes: d.notes, name },
+            d.updatedAt,
+          ),
         ),
         takeUntilDestroyed(this.destroyRef),
       )

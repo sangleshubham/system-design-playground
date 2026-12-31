@@ -1,33 +1,22 @@
-<div
-  class="level-card card shadow-soft"
-  [class.completed]="card().status === 'completed'"
-  role="button"
-  tabindex="0"
-  (click)="activate()"
-  (keydown.enter)="activate()"
-  (keydown.space)="onSpace($event)"
->
-  <div class="card-top">
-    <span class="level-number">Level {{ card().order }}</span>
+<button type="button" class="level-card" (click)="activate()">
+  <span class="order" [class.done]="card().status === 'completed'">
     @if (card().status === 'completed') {
-      <app-icon name="check" class="status-icon completed-icon" />
+      <app-icon name="check" />
+    } @else {
+      {{ card().order < 10 ? '0' : '' }}{{ card().order }}
     }
-  </div>
-
-  <h3 class="title">{{ card().title }}</h3>
+  </span>
+  <span class="body">
+    <strong>{{ card().title }}</strong>
+    <span class="summary">{{ card().summary }}</span>
+  </span>
   <app-difficulty-badge [difficulty]="card().difficulty" />
-  <p class="summary">{{ card().summary }}</p>
-
-  <div class="chips">
-    @for (objective of card().objectives; track objective) {
-      <span class="chip">{{ objective }}</span>
+  <span class="count">
+    @if (card().best !== null && card().best !== undefined) {
+      Best: {{ card().best }}
+    } @else {
+      {{ card().missionCount }} missions
     }
-  </div>
-
-  <div class="footer">
-    <span class="mission-count">{{ card().missionCount }} missions</span>
-    @if (card().status === 'completed' && card().best !== null && card().best !== undefined) {
-      <span class="best">Best: {{ card().best }}</span>
-    }
-  </div>
-</div>
+  </span>
+  <app-icon name="arrow" />
+</button>

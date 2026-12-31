@@ -7,11 +7,24 @@
 import { Router } from 'express';
 import type { AppDeps } from '../deps.js';
 import { requireWorkspaceId } from '../auth/auth.middleware.js';
+import { badRequest } from '../http/http-error.js';
+
+function localCalendar(timeZone: unknown): Intl.DateTimeFormat {
+  if (typeof timeZone === 'string') {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone });
+    } catch {
+      // The zone must be supported by the server's Intl data.
+    }
+  }
+  throw badRequest('Invalid time zone.');
+}
 
 export function progressRouter(deps: AppDeps): Router {
   const router = Router();
 
-  router.get('/progress', (_req, res) => {
+  router.get('/progress', (req, res) => {
+    const calendar = localCalendar(req.query.timeZone ?? 'UTC');
     const workspaceId = requireWorkspaceId(res);
     const progress = deps.progress.get(workspaceId);
     const levels = deps.content.getLevels();
@@ -39,6 +52,7 @@ export function progressRouter(deps: AppDeps): Router {
       lab: { completed, levels: levelCount, percent },
       continue: cont,
       recommendedNext,
+      activity: deps.progress.dailyActivity(workspaceId, calendar),
     });
   });
 

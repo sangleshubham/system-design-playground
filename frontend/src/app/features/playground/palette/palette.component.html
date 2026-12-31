@@ -1,44 +1,49 @@
 <div class="palette-head">
+  <h2>Components</h2>
   <div class="search">
     <app-icon name="search" />
     <input
-      type="text"
-      placeholder="Search components…"
+      type="search"
+      aria-label="Search all components"
+      placeholder="Search all components"
       [value]="search()"
       (input)="search.set($any($event.target).value)"
     />
   </div>
 
-  @if (hasRecommendations()) {
-    <button type="button" class="mode-toggle" (click)="toggleMode()">
-      {{ mode() === 'recommended' ? 'Show all components (' + totalCount() + ')' : 'Recommended only' }}
-    </button>
+  @if (hasRecommendations() && !search().trim()) {
+    <div class="tabs">
+      <button
+        type="button"
+        (click)="mode.set('recommended')"
+        [attr.aria-pressed]="mode() === 'recommended'"
+      >
+        Suggested
+      </button>
+      <button type="button" (click)="mode.set('all')" [attr.aria-pressed]="mode() === 'all'">
+        All ({{ totalCount() }})
+      </button>
+    </div>
   }
 </div>
 
-<!-- Sticky note item -->
-<!-- Inline display:flex is required: @foblex/flow's external-item drag handler captures the host's
-     *inline* display on drag start and restores it as `display || 'block'` on drop. Without an inline
-     value it rewrites the card to `display: block` after a drop, collapsing the flex layout. -->
-<div
-  class="sticky-item"
-  style="display: flex"
-  fExternalItem
-  [fData]="{ note: true }"
-  fExternalItemId="sticky-note"
->
-  <app-icon name="note" />
-  <span>Drag to add a note</span>
-</div>
-
-<div class="groups">
+<div class="groups" (scroll)="hovered.set(null)">
   @for (group of groups(); track group.key) {
     <section class="group">
-      <h4 class="group-title">{{ group.label }}</h4>
+      @if (group.key !== 'recommended') {
+        <h3 class="group-title">{{ group.label }}</h3>
+      }
       <div class="cards">
         @for (c of group.items; track c.id) {
-          <div
+          <button
+            type="button"
             class="pal-card"
+            [disabled]="store.locked()"
+            [fDisabled]="store.locked()"
+            [attr.aria-label]="'Add ' + c.name"
+            (click)="hovered.set(null); place.emit(c.id)"
+            (focus)="hovered.set(c)"
+            (blur)="hovered.set(null)"
             style="display: flex"
             fExternalItem
             [fData]="{ componentId: c.id }"
@@ -54,9 +59,12 @@
               <span class="pal-name">{{ c.name }}</span>
               <span class="pal-tech">{{ c.tech }}</span>
             </span>
-            @if (isNeeded(c.id)) {
-              <span class="needed">NEEDED</span>
+            @if (counts().get(c.id); as count) {
+              <span class="count" [title]="count + ' on canvas'">{{ count }}</span>
+            } @else if (group.key !== 'recommended' && isNeeded(c.id)) {
+              <app-icon name="star" class="suggested" title="Suggested for this level" />
             }
+            <app-icon class="add" name="plus" />
 
             <ng-template
               cdkConnectedOverlay
@@ -64,7 +72,7 @@
               [cdkConnectedOverlayOpen]="hovered()?.id === c.id"
               [cdkConnectedOverlayPositions]="[
                 { originX: 'end', originY: 'top', overlayX: 'start', overlayY: 'top', offsetX: 8 },
-                { originX: 'start', originY: 'top', overlayX: 'end', overlayY: 'top', offsetX: -8 }
+                { originX: 'start', originY: 'top', overlayX: 'end', overlayY: 'top', offsetX: -8 },
               ]"
             >
               <div class="metadata-card shadow-elevated">
@@ -77,7 +85,7 @@
                 </div>
               </div>
             </ng-template>
-          </div>
+          </button>
         }
       </div>
     </section>
@@ -85,3 +93,23 @@
     <p class="empty">No components match “{{ search() }}”.</p>
   }
 </div>
+
+<!-- Sticky note item -->
+<!-- Inline display:flex is required: @foblex/flow's external-item drag handler captures the host's
+     *inline* display on drag start and restores it as `display || 'block'` on drop. Without an inline
+     value it rewrites the card to `display: block` after a drop, collapsing the flex layout. -->
+<button
+  type="button"
+  (click)="place.emit(null)"
+  [disabled]="store.locked()"
+  [fDisabled]="store.locked()"
+  class="sticky-item"
+  style="display: flex"
+  fExternalItem
+  [fData]="{ note: true }"
+  fExternalItemId="sticky-note"
+>
+  <app-icon name="note" />
+  <span>Sticky note</span>
+  <app-icon name="plus" />
+</button>

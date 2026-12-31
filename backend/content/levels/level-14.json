@@ -5,14 +5,14 @@
   "title": "Instagram",
   "difficulty": "easy",
   "summary": "Build a photo and video sharing service with fast media delivery and a hybrid home feed.",
-  "narrative": "A photo upload should appear in followers' home feeds without slowing down a scrolling session. Build Instagram for ~500 M daily active users: upload photos and videos, follow users, and fetch a cursor-paginated feed of followed accounts. At ~100 M uploads/day and an average photo size of ~2 MB, originals alone add ~200 TB/day before replication and derived variants. Reads dominate, and a home feed should load in under 200 ms.\n\nKeep original media and resized thumbnail, feed and full-size variants in Blob Storage, while a NoSQL Database stores post IDs, authors, timestamps and media pointers. Clients fetch media through the CDN and send API requests through a Load Balancer to redundant Web Servers. This design proxies original uploads through the app tier and delivers images through the CDN. Presigned direct-to-storage uploads are also a valid architecture, outside this chosen topology. The UI loads appropriately sized images, lazy-loads below the fold and prefetches the next page.\n\nAfter accepting an upload, publish a new-post event to a Message Queue. Redundant Workers generate media variants and fan out ordinary authors' post IDs into cached follower feeds; retries must not duplicate entries. Celebrity posts are not pushed to millions of feeds: merge their recent posts from the post store at read time. A Graph Database can supply follower lookups, and Monitoring can track processing lag and delivery failures.",
+  "narrative": "A photo upload should appear in followers' home feeds without slowing down a scrolling session. Build Instagram for ~500 M daily active users: upload photos and videos, follow users, and fetch a cursor-paginated feed of followed accounts. At ~100 M uploads/day and an average photo size of ~2 MB, originals alone add ~200 TB/day before replication and derived variants. Reads dominate, and a home feed should load in under 200 ms.\n\nKeep original media and resized thumbnail, feed and full-size variants in Blob Storage, while a NoSQL Database stores post IDs, authors, timestamps and media pointers. Clients fetch media through the CDN and send API requests through a Load Balancer to redundant Web Servers. This design proxies original uploads through the app tier and delivers images through the CDN. Presigned direct-to-storage uploads are also a valid architecture, outside this chosen topology. The UI loads appropriately sized images, lazy-loads below the fold and prefetches the next page.\n\nAfter accepting an upload, publish a new-post event to a Message Queue. Redundant Lambda functions generate media variants and fan out ordinary authors' post IDs into cached follower feeds; retries must not duplicate entries. Celebrity posts are not pushed to millions of feeds: merge their recent posts from the post store at read time. A Graph Database can supply follower lookups, and Monitoring can track processing lag and delivery failures.",
   "objectives": ["Media variants & CDN", "Cursor-paginated feeds", "Hybrid fan-out", "Asynchronous processing"],
   "specs": {
     "functional": [
       "Upload photos and videos; follow users and scroll a cursor-paginated home feed",
       "Store originals and resized variants in Blob Storage; keep post metadata and media pointers in NoSQL",
       "Serve thumbnail, feed and full-size variants through the CDN; lazy-load and prefetch images in the UI",
-      "Queue new-post events for Workers to resize media and update cached follower feeds",
+      "Queue new-post events for Lambda functions to resize media and update cached follower feeds",
       "Push ordinary posts into feeds; merge celebrity posts from the post store at read time"
     ],
     "nonFunctional": [
@@ -32,7 +32,7 @@
       "~2 MB average photo → ~200 TB/day of originals before replication and resized variants"
     ],
     "tradeoff": "Precomputed feeds make reads cheap but amplify writes; merging celebrity posts on read avoids enormous fan-out. Resized CDN variants use extra storage to reduce bandwidth and image load time.",
-    "bonus": "Connect Workers to a Graph Database for follower lookup and add Monitoring for feed and media processing."
+    "bonus": "Connect Lambda functions to a Graph Database for follower lookup and add Monitoring for feed and media processing."
   },
   "missions": [
     { "id": "m1", "kind": "connect", "fromComponentId": "client", "toComponentId": "cdn", "label": "Fetch media through the CDN" },
@@ -79,7 +79,7 @@
     {
       "kind": "no-spof",
       "componentId": "worker",
-      "message": "Run at least two Workers so media processing and fan-out survive an instance failure."
+      "message": "Run at least two Lambda functions so media processing and fan-out survive an instance failure."
     },
     {
       "kind": "requires-companion",
@@ -91,8 +91,8 @@
   "recommendedComponentIds": ["client", "cdn", "blob-storage", "load-balancer", "web-server", "nosql-database", "cache", "message-queue", "worker", "graph-database", "monitoring"],
   "hints": [
     "Separate media bytes from post metadata: use Client → CDN → Blob Storage for delivery and Client → Load Balancer → Web Server for API calls. Store originals through Web Server → Blob Storage and metadata through Web Server → NoSQL.",
-    "Connect Web Server → Cache for feeds and Web Server → Message Queue → Worker for new posts. Connect Worker → Blob Storage for resized variants and → Cache for ordinary-author fan-out; merge celebrity posts from NoSQL at read time.",
-    "Run two Web Servers and two Workers, wiring each replica to the same dependencies. Connect Workers to a Graph Database for follower lookup and Web Servers to Monitoring. Keep all client metadata access behind the app and image delivery through the CDN."
+    "Connect Web Server → Cache for feeds and Web Server → Message Queue → Lambda for new posts. Connect Lambda → Blob Storage for resized variants and → Cache for ordinary-author fan-out; merge celebrity posts from NoSQL at read time.",
+    "Run two Web Servers and two Lambda functions, wiring each replica to the same dependencies. Connect Lambda functions to a Graph Database for follower lookup and Web Servers to Monitoring. Keep all client metadata access behind the app and image delivery through the CDN."
   ],
   "sourceUrl": "https://systemdesign.io/question/design-instagram",
   "tips": [
