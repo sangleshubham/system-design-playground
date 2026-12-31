@@ -13,7 +13,7 @@ export const examples: Example[] = [
   {
     name: 'Load balancing',
     icon: 'layers',
-    exercise: 'Remove one web server. Can a request still reach the database?',
+    exercise: 'Use “Test outage” to stop A, then B. Can the client still reach the database?',
     nodes: [
       ['client', 'Client', 0, 1],
       ['load-balancer', 'Load Balancer', 1, 1],

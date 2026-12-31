@@ -403,6 +403,46 @@ export class PlaygroundStore {
     });
   }
 
+  /* ----------------------------- replicas ---------------------------- */
+
+  readonly replicaPreview = computed(() => {
+    const selection = this.selection();
+    if (this.locked() || selection.nodes.length !== 1 || selection.edges.length) return;
+    const source = this.nodes().find((node) => node.id === selection.nodes[0]);
+    if (!source || source.groupId) return;
+    const links = this.edges().filter(
+      (edge) => edge.sourceNodeId === source.id || edge.targetNodeId === source.id,
+    );
+    if (!links.length) return;
+    const component = this.component(source.componentId);
+    if (!component) return;
+    const count = links.length === 1 ? '1 link' : `${links.length} links`;
+    return { source, links, details: `${count} · +$${component.costPerHr.toFixed(2)}/hr` };
+  });
+
+  /** Unlike Duplicate, keep connections to neighbors outside the selection. */
+  addReplica(position: { x: number; y: number }): DesignNode | undefined {
+    const preview = this.replicaPreview();
+    if (!preview) return;
+    const { source, links } = preview;
+    const base = source.displayName.replace(/ \(\d+\)$/, '');
+    const names = new Set(this.nodes().map((node) => node.displayName));
+    let number = 2;
+    while (names.has(`${base} (${number})`)) number++;
+    const replica = { ...source, ...position, id: uuid(), displayName: `${base} (${number})` };
+    const edges = links.map(({ sourceNodeId, targetNodeId }) => ({
+      id: uuid(),
+      sourceNodeId: sourceNodeId === source.id ? replica.id : sourceNodeId,
+      targetNodeId: targetNodeId === source.id ? replica.id : targetNodeId,
+    }));
+    this.commit(() => {
+      this.nodes.update((nodes) => [...nodes, replica]);
+      this.edges.update((current) => [...current, ...edges]);
+    });
+    this.selection.set({ nodes: [replica.id], edges: [] });
+    return replica;
+  }
+
   /* ----------------------------- clipboard --------------------------- */
 
   /**

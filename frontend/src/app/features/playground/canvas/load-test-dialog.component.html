@@ -1,0 +1,167 @@
+<dialog
+  #dialog
+  aria-labelledby="load-test-heading"
+  (cancel)="$event.preventDefault(); close()"
+  (pointerdown)="$event.target === dialog && close()"
+>
+  <header>
+    <app-icon name="gauge" />
+    <h2 id="load-test-heading">Load test</h2>
+    <button type="button" (click)="close()" aria-label="Close load test">
+      <app-icon name="close" />
+    </button>
+  </header>
+  <div class="body">
+    <div class="route">
+      <label
+        >From
+        <select #from (change)="changeSource(from.value)">
+          @for (item of sources; track item.id) {
+            <option [value]="item.id" [selected]="source() === item.id">{{ item.name }}</option>
+          }
+        </select>
+      </label>
+      <app-icon name="arrow" />
+      <label
+        >To
+        <select #to (change)="changeDestination(to.value)">
+          @for (item of destinations(); track item.id) {
+            <option [value]="item.id" [selected]="destination() === item.id">
+              {{ item.name }}
+            </option>
+          }
+        </select>
+      </label>
+    </div>
+    <div class="traffic">
+      <label for="traffic">{{ traffic() | number }} req/s</label>
+      <button type="button" [attr.aria-pressed]="traffic() === 500" (click)="traffic.set(500)">
+        Normal
+      </button>
+      <button type="button" [attr.aria-pressed]="traffic() === 1500" (click)="traffic.set(1500)">
+        Traffic spike
+      </button>
+    </div>
+    <input
+      type="range"
+      id="traffic"
+      aria-label="Requests per second"
+      min="10"
+      max="5000"
+      step="10"
+      #rate
+      [value]="traffic()"
+      (input)="traffic.set(rate.valueAsNumber)"
+    />
+    @if (hasCache()) {
+      <div class="cache">
+        <label for="hits">Cache hits · {{ hits() }}%</label>
+        <input
+          type="range"
+          id="hits"
+          aria-label="Cache hit rate"
+          min="0"
+          max="100"
+          step="5"
+          #percent
+          [value]="hits()"
+          (input)="hits.set(percent.valueAsNumber)"
+        />
+      </div>
+    }
+    @let test = result();
+    <section aria-live="polite">
+      <div class="metrics">
+        <div>
+          Served/s<strong>{{ test.served | number: '1.0-1' }}</strong>
+        </div>
+        <div [class.loss]="test.worst">
+          Dropped/s<strong>{{ test.dropped | number: '1.0-1' }}</strong>
+        </div>
+        <div>
+          Avg. time<strong>{{ test.meanMs | number: '1.0-1' }} ms</strong>
+        </div>
+        <div>
+          Cost/hr<strong>${{ baseCost + test.extraCost | number: '1.2-2' }}</strong>
+        </div>
+      </div>
+      @if (test.worst; as worst) {
+        <p class="loss">
+          <app-icon name="alert" /><span
+            ><b>{{ byId.get(worst.id)!.name }}</b> drops
+            {{ worst.dropped | number: '1.0-1' }} req/s.
+            @if (worst.needed > maxInstances) {
+              Try reducing traffic.
+            }
+          </span>
+          @if (worst.needed <= maxInstances) {
+            <button type="button" (click)="scale(worst.id, worst.needed)">
+              Try {{ worst.needed }} instances
+            </button>
+          }
+        </p>
+      } @else {
+        <p><app-icon name="check" /> All requests served.</p>
+      }
+      @if (changed()) {
+        <div class="delta">
+          Original at this load · {{ original().served | number: '1.0-1' }} req/s served ·
+          {{ original().meanMs | number: '1.0-1' }} ms · ${{ baseCost | number: '1.2-2' }}/hr
+        </div>
+      }
+    </section>
+    <div class="heading">
+      <h3>Component load</h3>
+      <button type="button" (click)="reset()" [disabled]="!changed()">Reset changes</button>
+    </div>
+    <ul>
+      @for (row of test.rows; track row.id) {
+        @let item = byId.get(row.id)!;
+        <li [class.loss]="row.dropped > 0">
+          <app-icon [name]="item.icon" />
+          <div class="component">
+            <b>{{ item.name }}</b>
+            @if (row.capacity === null) {
+              <span>{{ row.rate | number: '1.0-1' }} req/s sent</span>
+            } @else {
+              <span
+                >{{ row.rate | number: '1.0-1' }} / {{ row.capacity | number: '1.0-1' }} req/s</span
+              >
+              <div class="bar"><i [style.width.%]="row.utilization * 100"></i></div>
+            }
+          </div>
+          @if (row.capacity !== null) {
+            <div class="scale">
+              <button
+                type="button"
+                [attr.aria-label]="'Remove instance of ' + item.name"
+                [disabled]="row.count === 1"
+                (click)="scale(row.id, row.count - 1)"
+              >
+                −
+              </button>
+              <b>{{ row.count }}×</b>
+              <button
+                type="button"
+                [attr.aria-label]="'Add instance of ' + item.name"
+                [disabled]="row.count === maxInstances"
+                (click)="scale(row.id, row.count + 1)"
+              >
+                +
+              </button>
+            </div>
+          }
+        </li>
+      }
+    </ul>
+    <details>
+      <summary>How this model works</summary>
+      Bars show incoming requests per second against capacity. Traffic splits equally at each fork
+      on the shortest routes to the destination. Each instance handles {{ concurrency }} requests at
+      once at its catalog service time. Extra requests drop immediately. Cache and CDN hits finish
+      early. Average time covers served requests and excludes queues and retries. Cost includes the
+      whole design. Changing endpoints resets temporary capacity and cache hits.
+    </details>
+  </div>
+  <footer>Simulated traffic only. Your diagram and score stay unchanged.</footer>
+</dialog>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { freeSlot, traceHops } from './bench.js';
+import { freeSlot, replicaSlot, traceHops } from './bench.js';
 import type { DesignEdge, DesignNode } from '../../../core/models.js';
 
 describe('Tap placement', () => {
@@ -32,6 +32,33 @@ describe('Tap placement', () => {
     const next = freeSlot(view, [first.position]);
     expect(next.fit).toBe(true);
     expect(next.position.y).toBeGreaterThan(first.position.y);
+  });
+});
+
+describe('Replica placement', () => {
+  const source = { x: 310, y: 210, width: 184, height: 64 };
+  const view = { x: 0, y: 0, width: 800, height: 600 };
+
+  it('uses the other side of the tier when a tall note blocks the closest slot', () => {
+    const note = { x: 300, y: 310, width: 160, height: 240 };
+    const slot = replicaSlot(source, [source, note], view, false);
+    expect(slot.fit).toBe(false);
+    expect(slot.position.x).toBe(source.x);
+    expect(slot.position.y + 84).toBeLessThan(source.y);
+  });
+
+  it('skips occupied rows and stays visible in a panned view', () => {
+    const note = { x: 300, y: 310, width: 160, height: 140 };
+    const slot = replicaSlot(source, [source, note], { ...view, y: 180 }, false);
+    expect(slot.fit).toBe(false);
+    expect(slot.position.y).toBeGreaterThan(note.y + note.height);
+  });
+
+  it('places portrait replicas side by side and requests a fit when space runs out', () => {
+    const slot = replicaSlot(source, [source], { ...view, x: 210, width: 390 }, true);
+    expect(slot.fit).toBe(true);
+    expect(slot.position.y).toBe(source.y);
+    expect(slot.position.x).toBeGreaterThan(source.x + source.width);
   });
 });
 

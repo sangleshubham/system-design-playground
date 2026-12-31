@@ -27,7 +27,8 @@ const VALID_PAYLOAD: AiReviewPayload = {
 };
 const DEEP_PAYLOAD = {
   ...VALID_PAYLOAD,
-  tradeoff: 'A longer cache lifetime can serve stale pages.',
+  findings: ['Cache misses fail.', 'Hits reduce origin load.', 'Check the expiry policy.'],
+  tradeoffs: ['More reads can use the cache.', 'A longer cache lifetime can serve stale pages.'],
   test: 'Change a page and time how long it stays stale.',
 };
 

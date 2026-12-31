@@ -18,7 +18,8 @@ export function designHash(
   const canonicalEdges = edges
     .map(({ sourceNodeId, targetNodeId }) => JSON.stringify([sourceNodeId, targetNodeId]))
     .sort();
+  const version = context && context.effort !== 'none' ? 'coach-v3' : 'coach-v2';
   return createHash('sha256')
-    .update(JSON.stringify(['coach-v2', context, canonicalNodes, canonicalEdges]))
+    .update(JSON.stringify([version, context, canonicalNodes, canonicalEdges]))
     .digest('hex');
 }

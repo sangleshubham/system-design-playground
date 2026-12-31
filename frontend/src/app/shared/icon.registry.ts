@@ -45,6 +45,8 @@ export const ICONS: Record<string, string> = {
     '<path d="M10 5c1.3 6 2 7 8 8-6 1.3-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v6M16 5h6"/>',
   ),
   cube: svg('<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/>'),
+  gauge: svg('<path d="M3 18a10 10 0 1 1 18 0H3ZM12 14l5-6"/><circle cx="12" cy="14" r="1"/>'),
+  pulse: svg('<path d="M2 12h5l3-9 4 18 3-9h5"/>'),
   pause: svg('<path d="M8 5v14m8-14v14" stroke-width="4"/>'),
   link: svg(
     '<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/>',

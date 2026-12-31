@@ -2,6 +2,50 @@ import type { DesignEdge, DesignNode } from '../../../core/models.js';
 import { NODE_HEIGHT, NODE_WIDTH } from './tidy.js';
 
 type Point = { x: number; y: number };
+type Rect = Point & { width: number; height: number };
+
+/** Stay in the same tier as the source. Slide past occupied intervals on either side
+ * of it, preferring a slot in view before falling back to a fit. */
+export function replicaSlot(source: Rect, items: Rect[], view: Rect, portrait: boolean) {
+  const width = Math.max(source.width, NODE_WIDTH);
+  const height = Math.max(source.height + 18, NODE_HEIGHT); // allow a wrapped name
+  const gap = 32;
+  const start = portrait ? source.x : source.y;
+  const size = portrait ? width : height;
+  const occupied = items
+    .filter((item) =>
+      portrait
+        ? item.y < source.y + height + 16 && item.y + item.height + 16 > source.y
+        : item.x < source.x + width + 16 && item.x + item.width + 16 > source.x,
+    )
+    .map((item) => {
+      const from = portrait ? item.x : item.y;
+      return { from, to: from + (portrait ? item.width : item.height) };
+    })
+    .sort((a, b) => a.from - b.from);
+
+  let after = start;
+  let before = start;
+  for (const { from, to } of occupied) {
+    if (after < to + gap && after + size + gap > from) after = to + gap;
+  }
+  for (const { from, to } of occupied.reverse()) {
+    if (before < to + gap && before + size + gap > from) before = from - gap - size;
+  }
+  const slots = [after, before]
+    .sort((a, b) => Math.abs(a - start) - Math.abs(b - start))
+    .map((value) => {
+      const x = Math.round(portrait ? value : source.x);
+      const y = Math.round(portrait ? source.y : value);
+      const fit =
+        x < view.x ||
+        x + width > view.x + view.width ||
+        y < view.y ||
+        y + height > view.y + view.height;
+      return { position: { x, y }, fit };
+    });
+  return slots.find((slot) => !slot.fit) ?? slots[0];
+}
 
 /** Pack tap-added items in visible rows, leaving room for wires and the floating controls.
  * If the view is full put the next item in the nearest free row and fit the view. */

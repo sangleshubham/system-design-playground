@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { CanvasComponent } from './canvas.component';
+import { CanvasControlsComponent } from './canvas-controls.component';
 import { PlaygroundStore } from '../state/playground.store';
 import type { Component, Design, Level } from '../../../core/models';
 import type { FCreateConnectionEvent, FCreateNodeEvent, FMoveNodesEvent } from '@foblex/flow';
@@ -126,6 +127,33 @@ describe('CanvasComponent', () => {
       ],
     });
     expect(store.nodes().map((node) => node.displayName)).toEqual(['Lambda', 'Send mail']);
+  });
+
+  it('previews the selected component’s links and cost, then adds it with its connections', () => {
+    const fixture = TestBed.createComponent(CanvasComponent);
+    const controls = TestBed.createComponent(CanvasControlsComponent);
+    controls.componentRef.setInput('canvas', fixture.componentInstance);
+    const root = fixture.nativeElement as HTMLElement;
+    const action = () => {
+      controls.detectChanges();
+      return (controls.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        'button.replica',
+      );
+    };
+    store.setSelection({ nodes: ['b'], edges: [] });
+    fixture.detectChanges();
+    expect(action()).toBeNull();
+    store.connect('a', 'b');
+    fixture.detectChanges();
+    expect(action()!.textContent).toContain('1 link · +$0.20/hr');
+    action()!.click();
+    fixture.detectChanges();
+    expect(store.nodes()[2].displayName).toBe('CDN (2)');
+    expect(store.edges()[1].targetNodeId).toBe(store.nodes()[2].id);
+    expect(root.querySelector('.node-host.selected')?.textContent).toContain('CDN (2)');
+    store.toggleLock();
+    fixture.detectChanges();
+    expect(action()).toBeNull();
   });
 
   it('renders seeded nodes and a palette drop adds a node', () => {

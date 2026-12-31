@@ -41,8 +41,9 @@ describe('buildReviewPrompt', () => {
     const deep = buildReviewPrompt({ ...args, deep: true });
     expect(quick[0]!.content).not.toContain('"nextStep"');
     expect(quick[0]!.content).toContain('"why"');
-    expect(quick[0]!.content).not.toContain('"tradeoff"');
-    expect(deep[0]!.content).toContain('"tradeoff"');
+    expect(quick[0]!.content).not.toContain('"tradeoffs"');
+    expect(deep[0]!.content).toContain('"tradeoffs"');
+    expect(deep[0]!.content).toContain('"findings"');
     expect(deep[0]!.content).toContain('"test"');
     expect(deep[1]!.content).toContain(level1.specs.capacity[0]);
   });

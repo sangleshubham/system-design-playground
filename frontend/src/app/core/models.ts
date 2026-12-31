@@ -252,7 +252,8 @@ export interface ApiErrorBody {
 export interface AiReviewPayload {
   nextStep: string;
   why: string;
-  tradeoff?: string;
+  findings?: string[];
+  tradeoffs?: string[];
   test?: string;
 }
 

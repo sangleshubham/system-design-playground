@@ -76,7 +76,17 @@ h3 {
   font-size: 15px;
 }
 
+ul {
+  list-style: disc;
+  padding-inline-start: 20px;
+}
+
+li + li {
+  margin-top: 6px;
+}
+
 p,
+ul,
 .pending,
 .error {
   margin: 0;

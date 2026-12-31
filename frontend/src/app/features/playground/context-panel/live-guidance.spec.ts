@@ -55,7 +55,7 @@ describe('Live guidance', () => {
     const base = ['client cdn', 'cdn web'];
     expect(advice(base)).toContain('Connect web and blob');
     const withBlob = [...base, 'web blob'];
-    expect(advice(withBlob)).toContain('Add a replica');
+    expect(advice(withBlob)).toContain('Select web and choose “Add replica”');
     expect(advice([...withBlob, 'web2 blob'])).toContain('Connect web2');
     expect(advice([...withBlob, 'blob web2'])).toContain('cdn → web');
     expect(advice([...withBlob, 'cdn web2'])).toBeUndefined();

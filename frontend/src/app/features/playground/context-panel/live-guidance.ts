@@ -54,7 +54,17 @@ export function liveGuidance(
       if (!found) return `Connect ${name(id)} and ${name(companion)}. ${rule.message}`;
     } else {
       const replicas = nodes.filter((n) => n.componentId === id);
-      if (replicas.length < 2) return rule.message;
+      if (replicas.length < 2) {
+        const source = replicas[0];
+        if (
+          source &&
+          !source.groupId &&
+          edges.some((edge) => edge.sourceNodeId === source.id || edge.targetNodeId === source.id)
+        ) {
+          return `${rule.message} Select ${source.displayName} and choose “Add replica” to copy its connections.`;
+        }
+        return rule.message;
+      }
       // Tell the learner which connection a replica still needs.
       const missing = replicas.map((replica) =>
         level.missions.find((m) => {

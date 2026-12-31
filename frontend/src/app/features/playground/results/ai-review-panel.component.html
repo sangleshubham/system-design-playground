@@ -7,7 +7,7 @@
   <div class="sheet">
     <header>
       <app-icon name="caching" />
-      <span>{{ review()?.payload?.tradeoff ? 'Deep review' : 'Flash review' }}</span>
+      <span>{{ review()?.payload?.tradeoffs ? 'Deep review' : 'Flash review' }}</span>
       @if (fromCache()) {
         <span class="saved">Saved</span>
       }
@@ -20,9 +20,19 @@
         <article>
           <h2>{{ r.payload.nextStep }}</h2>
           <p>{{ r.payload.why }}</p>
-          @if (r.payload.tradeoff) {
-            <h3>The trade-off</h3>
-            <p>{{ r.payload.tradeoff }}</p>
+          @if (r.payload.tradeoffs) {
+            <h3>Design findings</h3>
+            <ul>
+              @for (finding of r.payload.findings; track $index) {
+                <li>{{ finding }}</li>
+              }
+            </ul>
+            <h3>Trade-offs</h3>
+            <ul>
+              @for (point of r.payload.tradeoffs; track $index) {
+                <li>{{ point }}</li>
+              }
+            </ul>
             <h3>Test your design</h3>
             <p>{{ r.payload.test }}</p>
           }
@@ -50,7 +60,7 @@
             <app-icon name="refresh" /> Retry
           </button>
         } @else if (review(); as r) {
-          @if (!r.payload.tradeoff) {
+          @if (!r.payload.tradeoffs) {
             <button type="button" (click)="start(true)">
               <app-icon name="spark" /> Deep review
             </button>

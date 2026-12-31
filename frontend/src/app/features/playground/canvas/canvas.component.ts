@@ -37,7 +37,10 @@ import {
 } from './canvas-shortcuts.js';
 import { NUDGE_COARSE_FACTOR, NUDGE_STEP, PlaygroundStore } from '../state/playground.store.js';
 import { AppIcon } from '../../../shared/app-icon.component.js';
-import { freeSlot, traceHops } from './bench.js';
+import { requestStart } from './routes.js';
+import { FlowToolsComponent } from './flow-tools.component.js';
+import { freeSlot, replicaSlot, traceHops } from './bench.js';
+import { NODE_HEIGHT, NODE_WIDTH } from './tidy.js';
 import { ToastService } from '../../../core/toast.service.js';
 import { DesignNodeComponent } from './design-node.component.js';
 import { StickyNoteComponent } from './sticky-note.component.js';
@@ -82,6 +85,7 @@ interface PaletteDrop {
     FFlowModule,
     AppIcon,
     DesignNodeComponent,
+    FlowToolsComponent,
     StickyNoteComponent,
     CanvasContextMenuComponent,
     AlignmentGuidesComponent,
@@ -271,9 +275,7 @@ export class CanvasComponent {
   }
 
   startTrace(): void {
-    const sources = new Set(this.edges().map((edge) => edge.sourceNodeId));
-    const client = this.nodes().find((n) => n.componentId === 'client' && sources.has(n.id));
-    const start = client?.id ?? this.edges()[0]?.sourceNodeId;
+    const start = requestStart(this.nodes(), this.edges());
     if (!start) return;
     this.pending.set(null);
     this.clearAllSelection();
@@ -617,6 +619,9 @@ export class CanvasComponent {
       case 'duplicate':
         this.duplicate();
         break;
+      case 'replica':
+        this.addReplica();
+        break;
       case 'delete':
         this.store.deleteSelection();
         break;
@@ -786,6 +791,49 @@ export class CanvasComponent {
   duplicate(): void {
     const ids = this.store.duplicateSelection();
     if (ids.length) this.syncSelectionToFlow(ids);
+  }
+
+  addReplica(): void {
+    const preview = this.store.replicaPreview();
+    const canvas = this.canvasCmp();
+    if (!preview || !canvas) return;
+    const host = this.hostEl.nativeElement.getBoundingClientRect();
+    const view = this.toCanvasRect(host, canvas);
+    if (!view) return;
+    const sizes = this.itemSizes();
+    const items = [...this.nodes(), ...this.stickyNotes()].map((item) => ({
+      ...item,
+      width: sizes.get(item.id)?.width || NODE_WIDTH,
+      height: sizes.get(item.id)?.height || NODE_HEIGHT,
+    }));
+    const source = items.find((item) => item.id === preview.source.id)!;
+    // Reserve space for the floating controls, which stay fixed when zooming.
+    const scale = canvas.getScale();
+    const top = host.width <= 385 ? 164 : host.width <= 760 ? 114 : 64;
+    const { position, fit } = replicaSlot(
+      source,
+      items,
+      {
+        x: view.x + 16 / scale,
+        y: view.y + top / scale,
+        width: view.width - 32 / scale,
+        height: view.height - (top + 64) / scale,
+      },
+      this.portrait(),
+    );
+    const replica = this.store.addReplica(position);
+    if (!replica) return;
+    this.tracing.set(null);
+    this.pending.set(null);
+    this.groupAnchor.set(null);
+    afterNextRender(
+      () => {
+        if (!this.isNodeSelected(replica.id)) return;
+        this.flow()?.select([replica.id], [], false);
+        if (fit) this.fitToView();
+      },
+      { injector: this.injector },
+    );
   }
 
   /**

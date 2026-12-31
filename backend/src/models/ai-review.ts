@@ -16,7 +16,8 @@ export const AiReviewPayloadSchema = z.object({
   why: advice,
 });
 export const DeepReviewPayloadSchema = AiReviewPayloadSchema.extend({
-  tradeoff: advice,
+  findings: z.array(advice).length(3),
+  tradeoffs: z.array(advice).min(2).max(3),
   test: advice,
 });
 export type AiReviewPayload =

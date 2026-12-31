@@ -132,3 +132,17 @@
     <app-icon [name]="fullscreenIcon()" />
   </button>
 </div>
+
+@if (store.replicaPreview(); as replica) {
+  @if (!canvas().tracing() && !canvas().pending() && !canvas().groupAnchor()) {
+    <button
+      type="button"
+      class="toolbar replica"
+      (click)="canvas().addReplica()"
+      [title]="'Copy ' + replica.source.displayName + ' with all incoming and outgoing connections'"
+    >
+      <app-icon name="layers" /> Add replica
+      <span>{{ replica.details }}</span>
+    </button>
+  }
+}

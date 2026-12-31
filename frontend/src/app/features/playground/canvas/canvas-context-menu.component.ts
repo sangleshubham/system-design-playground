@@ -18,7 +18,7 @@ export type ContextMenuZone = 'selection' | 'canvas';
  * keyboard router uses, so a menu entry and its shortcut are guaranteed identical (FR-019).
  */
 export type ContextMenuAction =
-  'copy' | 'paste' | 'duplicate' | 'group' | 'ungroup' | 'delete' | 'selectAll';
+  'copy' | 'paste' | 'duplicate' | 'replica' | 'group' | 'ungroup' | 'delete' | 'selectAll';
 
 /**
  * Right-click canvas menu (US4; contract ui-components §1, research R4). A CDK-overlay popup
@@ -68,6 +68,12 @@ export type ContextMenuAction =
             <span class="label">Duplicate</span>
             <span class="shortcut" aria-hidden="true">{{ hints.duplicate }}</span>
           </button>
+          @if (store.replicaPreview(); as replica) {
+            <button type="button" role="menuitem" (click)="choose('replica')">
+              <span class="label">Add replica</span>
+              <span class="shortcut">{{ replica.details }}</span>
+            </button>
+          }
           @if (store.canGroup() || store.canPickGroupPartner()) {
             <button
               type="button"

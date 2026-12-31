@@ -110,7 +110,7 @@ describe('AiReviewPanelComponent', () => {
     expect(rendered).toContain('Saved');
     expect(rendered).toContain(review.payload.nextStep);
     expect(rendered).toContain(review.payload.why);
-    expect(rendered).not.toContain('The trade-off');
+    expect(rendered).not.toContain('Trade-offs');
   });
 
   it('keeps Flash feedback while a deep request is in progress and after a timeout', () => {
@@ -127,7 +127,8 @@ describe('AiReviewPanelComponent', () => {
             reasoningEffort: 'low',
             payload: {
               ...review.payload,
-              tradeoff: 'Higher cost buys redundancy.',
+              findings: ['Failover needs health checks.', 'Load doubles.', 'Storage is missing.'],
+              tradeoffs: ['One server can fail.', 'Two servers cost more.'],
               test: 'Take one server offline.',
             },
           },
@@ -145,7 +146,9 @@ describe('AiReviewPanelComponent', () => {
     fixture.nativeElement.querySelector('footer button').click();
     fixture.detectChanges();
     expect(requestReview).toHaveBeenLastCalledWith('level-2', { deep: true, force: true });
-    expect(text(fixture)).toContain('Higher cost buys redundancy.');
+    expect(fixture.nativeElement.querySelectorAll('ul:first-of-type li')).toHaveLength(3);
+    expect(fixture.nativeElement.querySelectorAll('ul:last-of-type li')).toHaveLength(2);
+    expect(text(fixture)).toContain('Two servers cost more.');
     expect(text(fixture)).toContain('Take one server offline.');
     expect(text(fixture)).not.toContain('timed out');
   });

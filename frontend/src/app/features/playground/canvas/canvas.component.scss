@@ -181,7 +181,6 @@ app-icon {
 }
 
 .trace,
-.trace-trigger,
 .tip {
   position: absolute;
   z-index: 9;
@@ -191,19 +190,9 @@ app-icon {
   box-shadow: var(--shadow-soft);
   animation: appear 0.2s ease-out;
 }
-.trace,
-.trace-trigger {
+.trace {
   right: 14px;
   top: 14px;
-}
-.trace-trigger {
-  height: 40px;
-  padding: 0 12px;
-}
-.trace-trigger app-icon {
-  color: var(--accent);
-}
-.trace {
   padding: 4px;
   gap: 3px;
 }
@@ -242,8 +231,7 @@ app-icon {
   color: var(--muted);
 }
 @container (max-width: 635px) {
-  .trace,
-  .trace-trigger {
+  .trace {
     top: 64px;
   }
   .minimap {

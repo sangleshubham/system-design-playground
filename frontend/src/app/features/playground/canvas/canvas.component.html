@@ -135,14 +135,7 @@
     </button>
   </div>
 } @else if (edges().length && !pending()) {
-  <button
-    type="button"
-    class="trace-trigger"
-    (click)="startTrace()"
-    title="Follow each connection from the Client or first link"
-  >
-    <app-icon name="play" /> Trace flow
-  </button>
+  <app-flow-tools (trace)="startTrace()" />
 }
 
 @if (groupAnchor()) {
